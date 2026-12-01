@@ -7,11 +7,12 @@ from typing import List, Optional
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageEnhance
 
 from app.schemas.task import OcrLine, OcrOutput
 
 logger = logging.getLogger("a11yroute.adapters.ocr")
+MIN_OCR_LINE_CONFIDENCE = 0.65
 
 
 class OcrReaderAdapter:
@@ -41,7 +42,9 @@ class OcrReaderAdapter:
     def read(self, image: Image.Image) -> OcrOutput:
         """Extract text lines, bounding boxes, and confidences from a PIL image."""
         rgb_image = image.convert("RGB") if image.mode != "RGB" else image
-        bgr_array = cv2.cvtColor(np.array(rgb_image), cv2.COLOR_RGB2BGR)
+        enhanced = ImageEnhance.Contrast(rgb_image).enhance(1.35)
+        enhanced = ImageEnhance.Sharpness(enhanced).enhance(1.4)
+        bgr_array = cv2.cvtColor(np.array(enhanced), cv2.COLOR_RGB2BGR)
 
         ocr_engine, load_ms = self._get_engine()
         infer_start = time.perf_counter()
@@ -51,7 +54,12 @@ class OcrReaderAdapter:
         lines: List[OcrLine] = []
         if raw_result:
             for item in raw_result:
-                polygon, text, conf = item[0], str(item[1]), float(item[2])
+                polygon, raw_text, raw_conf = item[0], str(item[1]), float(item[2])
+                text_clean = raw_text.strip()
+                conf_clamped = round(min(max(raw_conf, 0.0), 1.0), 4)
+                # Filter noisy single-character artifacts and low-confidence fragments
+                if conf_clamped < MIN_OCR_LINE_CONFIDENCE or len(text_clean) < 2:
+                    continue
                 xs = [float(pt[0]) for pt in polygon]
                 ys = [float(pt[1]) for pt in polygon]
                 bbox = [
@@ -62,8 +70,8 @@ class OcrReaderAdapter:
                 ]
                 lines.append(
                     OcrLine(
-                        text=text.strip(),
-                        confidence=round(min(max(conf, 0.0), 1.0), 4),
+                        text=text_clean,
+                        confidence=conf_clamped,
                         bbox=bbox,
                     )
                 )

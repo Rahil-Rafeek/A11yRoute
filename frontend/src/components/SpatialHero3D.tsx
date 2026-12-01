@@ -66,6 +66,8 @@ const SmartGlassesRig: React.FC<{ sceneKey: SpatialSceneKey }> = ({ sceneKey }) 
   const glassesRef = useRef<THREE.Group>(null);
   const ripple1Ref = useRef<THREE.Mesh>(null);
   const ripple2Ref = useRef<THREE.Mesh>(null);
+  const sonar1Ref = useRef<THREE.Mesh>(null);
+  const sonar2Ref = useRef<THREE.Mesh>(null);
   const scanPulseRef = useRef<THREE.Mesh>(null);
 
   const isEscalated = sceneKey === "medicine" || sceneKey === "crowded";
@@ -89,17 +91,30 @@ const SmartGlassesRig: React.FC<{ sceneKey: SpatialSceneKey }> = ({ sceneKey }) 
       glassesRef.current.position.y = 0.72 + Math.sin(t * 1.4) * 0.04;
     }
 
-    // Expanding temple / speech guidance ripples
+    // Expanding temple bone-conduction audio guidance ripples
     const animateRipple = (mesh: THREE.Mesh | null, offset: number) => {
       if (!mesh) return;
       const phase = (t * 0.65 + offset) % 1;
-      const scale = 0.8 + phase * 1.5;
+      const scale = 0.85 + phase * 1.55;
       mesh.scale.set(scale, scale, scale);
       const mat = mesh.material as THREE.MeshBasicMaterial;
       mat.opacity = Math.max(0, (1 - phase) * 0.55);
     };
     animateRipple(ripple1Ref.current, 0);
     animateRipple(ripple2Ref.current, 0.5);
+
+    // Forward concentric LiDAR / sonar wave rings pulsing from camera lens
+    const animateSonar = (mesh: THREE.Mesh | null, offset: number) => {
+      if (!mesh) return;
+      const phase = (t * 0.8 + offset) % 1;
+      mesh.position.z = 2.05 - phase * (coneLength * 0.78);
+      const scale = 0.35 + phase * 1.45;
+      mesh.scale.set(scale, scale, 1);
+      const mat = mesh.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.max(0, (1 - phase) * 0.55);
+    };
+    animateSonar(sonar1Ref.current, 0);
+    animateSonar(sonar2Ref.current, 0.5);
 
     if (scanPulseRef.current) {
       const scanPhase = (t * 1.1) % 1;
@@ -113,33 +128,60 @@ const SmartGlassesRig: React.FC<{ sceneKey: SpatialSceneKey }> = ({ sceneKey }) 
 
   return (
     <group>
-      {/* Smart-Glasses Frame + Glowing Lenses + Audio Emitters */}
+      {/* Sculptural 3D Assistive Smart-Glasses / Wearable Camera Headset */}
       <group ref={glassesRef} position={[0, 0.72, 2.25]}>
-        {/* Brow bridge */}
+        {/* Contoured dark-titanium upper brow frame & wraparound visor */}
         <mesh position={[0, 0.17, 0]}>
-          <boxGeometry args={[1.48, 0.06, 0.08]} />
-          <meshStandardMaterial color="#1E293B" metalness={0.85} roughness={0.25} />
+          <boxGeometry args={[1.56, 0.065, 0.095]} />
+          <meshStandardMaterial color="#1E293B" metalness={0.88} roughness={0.22} />
+        </mesh>
+        <mesh position={[0, 0.205, 0.02]}>
+          <boxGeometry args={[1.48, 0.02, 0.06]} />
+          <meshBasicMaterial color="#10B981" transparent opacity={0.45} />
         </mesh>
 
         {/* Left & Right Glowing Optical Lenses */}
-        {[-0.36, 0.36].map((xPos, i) => (
+        {[-0.37, 0.37].map((xPos, i) => (
           <group key={i} position={[xPos, 0, 0]}>
             <mesh>
-              <boxGeometry args={[0.58, 0.28, 0.04]} />
+              <boxGeometry args={[0.6, 0.29, 0.04]} />
               <meshStandardMaterial
                 color="#10B981"
                 emissive="#10B981"
-                emissiveIntensity={0.65}
+                emissiveIntensity={0.68}
                 transparent
                 opacity={0.34}
               />
             </mesh>
             <mesh>
-              <boxGeometry args={[0.6, 0.3, 0.045]} />
+              <boxGeometry args={[0.62, 0.31, 0.048]} />
               <meshBasicMaterial color="#34D399" wireframe transparent opacity={0.55} />
             </mesh>
           </group>
         ))}
+
+        {/* Sculpted Wearable Optical Camera Module on Right Temple Hinge */}
+        <group position={[0.73, 0.14, -0.06]}>
+          {/* Camera alloy barrel */}
+          <mesh rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.105, 0.115, 0.22, 24]} />
+            <meshStandardMaterial color="#0F172A" metalness={0.9} roughness={0.2} />
+          </mesh>
+          {/* Metallic outer lens bezel */}
+          <mesh position={[0, 0, -0.112]}>
+            <torusGeometry args={[0.092, 0.015, 12, 32]} />
+            <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.18} />
+          </mesh>
+          {/* Glowing LiDAR / Optical lens core */}
+          <mesh position={[0, 0, -0.108]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.065, 0.065, 0.02, 20]} />
+            <meshStandardMaterial
+              color="#10B981"
+              emissive="#10B981"
+              emissiveIntensity={1.6}
+            />
+          </mesh>
+        </group>
 
         {/* Nose bridge */}
         <mesh position={[0, 0.03, 0.02]}>
@@ -147,35 +189,50 @@ const SmartGlassesRig: React.FC<{ sceneKey: SpatialSceneKey }> = ({ sceneKey }) 
           <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
         </mesh>
 
-        {/* Side Temple Arms & Audio Emitters */}
-        {[-0.72, 0.72].map((xPos, i) => (
-          <group key={`arm-${i}`} position={[xPos, 0.08, 0.55]}>
+        {/* Sculpted Temple Arms + Bone-Conduction Audio Emitters */}
+        {[-0.75, 0.75].map((xPos, i) => (
+          <group key={`arm-${i}`} position={[xPos, 0.08, 0.56]}>
             <mesh>
-              <boxGeometry args={[0.05, 0.06, 1.1]} />
-              <meshStandardMaterial color="#1E293B" metalness={0.85} roughness={0.25} />
+              <boxGeometry args={[0.055, 0.065, 1.14]} />
+              <meshStandardMaterial color="#1E293B" metalness={0.86} roughness={0.25} />
             </mesh>
-            {/* Glowing Bone-Conduction Audio Emitter */}
-            <mesh position={[0, -0.02, -0.05]}>
-              <sphereGeometry args={[0.07, 16, 16]} />
+            {/* Audio transducer housing */}
+            <mesh position={[xPos > 0 ? -0.035 : 0.035, -0.03, 0.12]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.065, 0.065, 0.05, 16]} />
+              <meshStandardMaterial color="#334155" metalness={0.85} roughness={0.25} />
+            </mesh>
+            {/* Glowing Bone-Conduction Audio Emitter Core */}
+            <mesh position={[xPos > 0 ? -0.06 : 0.06, -0.03, 0.12]}>
+              <sphereGeometry args={[0.052, 16, 16]} />
               <meshStandardMaterial
                 color={rippleColor}
                 emissive={rippleColor}
-                emissiveIntensity={1.4}
+                emissiveIntensity={1.5}
               />
             </mesh>
           </group>
         ))}
 
         {/* Expanding 3D Audio Guidance Ripples */}
-        <mesh ref={ripple1Ref} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.04, 0.25]}>
-          <torusGeometry args={[0.85, 0.014, 12, 48]} />
-          <meshBasicMaterial color={rippleColor} transparent opacity={0.5} />
+        <mesh ref={ripple1Ref} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.04, 0.28]}>
+          <torusGeometry args={[0.92, 0.015, 12, 48]} />
+          <meshBasicMaterial color={rippleColor} transparent opacity={0.55} />
         </mesh>
-        <mesh ref={ripple2Ref} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.04, 0.25]}>
-          <torusGeometry args={[0.85, 0.014, 12, 48]} />
-          <meshBasicMaterial color={rippleColor} transparent opacity={0.5} />
+        <mesh ref={ripple2Ref} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.04, 0.28]}>
+          <torusGeometry args={[0.92, 0.015, 12, 48]} />
+          <meshBasicMaterial color={rippleColor} transparent opacity={0.55} />
         </mesh>
       </group>
+
+      {/* Forward LiDAR / Sonar Wave Rings */}
+      <mesh ref={sonar1Ref} position={[0, 0.65, 1.6]}>
+        <ringGeometry args={[0.45, 0.49, 40]} />
+        <meshBasicMaterial color={coneColor} side={THREE.DoubleSide} transparent opacity={0.5} />
+      </mesh>
+      <mesh ref={sonar2Ref} position={[0, 0.65, 1.0]}>
+        <ringGeometry args={[0.45, 0.49, 40]} />
+        <meshBasicMaterial color={coneColor} side={THREE.DoubleSide} transparent opacity={0.5} />
+      </mesh>
 
       {/* Volumetric 3D Vision Cone projecting forward (-Z) */}
       <group position={[0, 0.5, coneMidZ]}>
@@ -564,11 +621,16 @@ export const SpatialHero3D: React.FC<SpatialHero3DProps> = ({ scene }) => {
         fallbackView
       )}
 
-      {/* Top HUD Bar */}
+      {/* Top Holographic Wearable & Control HUD Bar */}
       <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="rounded-full border border-white/15 bg-[#08090D]/85 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-300 backdrop-blur-md">
-          DRAG TO ROTATE 3D VIEW
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300 backdrop-blur-md">
+            ASSISTIVE VISION WEARABLE · HANDS-FREE AUDIO GUIDANCE
+          </span>
+          <span className="rounded-full border border-white/15 bg-[#08090D]/85 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-300 backdrop-blur-md">
+            DRAG TO ROTATE 3D VIEW
+          </span>
+        </div>
 
         <span
           className={`rounded-full border px-3 py-1 font-mono text-[11px] font-semibold backdrop-blur-md ${badgeToneClass}`}
@@ -592,3 +654,4 @@ export const SpatialHero3D: React.FC<SpatialHero3DProps> = ({ scene }) => {
     </div>
   );
 };
+

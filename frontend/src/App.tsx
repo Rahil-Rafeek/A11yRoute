@@ -10,6 +10,7 @@ import { ModelRegistryPanel } from "./components/ModelRegistryPanel";
 import {
   OpticalSpecimenViewport,
   type PlateMode,
+  type WebcamLoopPhase,
 } from "./components/OpticalSpecimenViewport";
 import { QuickTryDock } from "./components/QuickTryDock";
 import { RoutingLedgerPanel } from "./components/RoutingLedgerPanel";
@@ -63,10 +64,15 @@ export function App() {
   taskPayloadRef.current = taskPayload;
 
   const [plateMode, setPlateMode] = useState<PlateMode>("static");
+  const [webcamPhase, setWebcamPhase] = useState<WebcamLoopPhase>("idle");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const manualSnapRef = useRef<(() => void) | null>(null);
+  const lastSpokenObjectRef = useRef<{ key: string; atMs: number }>({
+    key: "",
+    atMs: 0,
+  });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRunningBenchmark, setIsRunningBenchmark] = useState(false);
@@ -89,6 +95,33 @@ export function App() {
       utterance.onerror = () => setIsSpeaking(false);
       setIsSpeaking(true);
       window.speechSynthesis.speak(utterance);
+    },
+    [speechSupported]
+  );
+
+  // Sequential speak helper that awaits full utterance.onend without interrupting ongoing speech
+  const speakTextAsync = useCallback(
+    (text: string, warnings: string[] = []): Promise<void> => {
+      if (!speechSupported || !text) return Promise.resolve();
+      const spokenText =
+        warnings.length > 0 ? `${text} ${warnings[0]}` : text;
+      return new Promise((resolve) => {
+        const utterance = new SpeechSynthesisUtterance(spokenText);
+        utterance.rate = 1.0;
+        let finished = false;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          setIsSpeaking(false);
+          resolve();
+        };
+        utterance.onend = finish;
+        utterance.onerror = finish;
+        setIsSpeaking(true);
+        window.speechSynthesis.speak(utterance);
+        // Safety upper bound in case a browser speech engine stalls on a long pause
+        window.setTimeout(finish, 12000);
+      });
     },
     [speechSupported]
   );
@@ -291,9 +324,51 @@ export function App() {
 
   const handleCaptureWebcamFrame = useCallback(
     async (webcamFile: File) => {
-      await executeRouteRequest(taskPayloadRef.current, webcamFile);
+      try {
+        setWebcamPhase("scanning");
+        setIsSubmitting(true);
+        setError(null);
+        const result = await api.routeTaskWithImage(
+          taskPayloadRef.current,
+          webcamFile
+        );
+        setCurrentResult(result);
+
+        const topObjKey =
+          result.vision_output?.detections?.[0]?.label?.toLowerCase() ||
+          (result.ocr_output?.full_text
+            ? `ocr:${result.ocr_output.full_text.slice(0, 24)}`
+            : "none");
+
+        const now = Date.now();
+        const isDuplicateWithin6s =
+          topObjKey !== "none" &&
+          topObjKey === lastSpokenObjectRef.current.key &&
+          now - lastSpokenObjectRef.current.atMs < 6000;
+
+        if (autoSpeakRef.current && !isDuplicateWithin6s) {
+          lastSpokenObjectRef.current = { key: topObjKey, atMs: now };
+          setWebcamPhase("speaking");
+          await speakTextAsync(
+            formatHumanSpokenGuidance(result),
+            result.safety_warnings || []
+          );
+        }
+
+        const [hist, met] = await Promise.all([
+          api.getHistory(25),
+          api.getMetrics(),
+        ]);
+        setHistory(hist);
+        setMetrics(met);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to analyze frame.");
+      } finally {
+        setIsSubmitting(false);
+        setWebcamPhase("idle");
+      }
     },
-    [executeRouteRequest]
+    [speakTextAsync]
   );
 
   const registerManualSnap = useCallback((snapFn: (() => void) | null) => {
@@ -447,9 +522,9 @@ export function App() {
               {/* Clickable, Animated 6-Node Flowchart */}
               <ArchitecturePipelineBar result={currentResult} isSubmitting={isSubmitting} />
 
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div className="perspective-[1200px] grid grid-cols-1 gap-6 lg:grid-cols-12">
                 {/* Column 1: Camera & Scenario Input */}
-                <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
+                <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
                   <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
                       1. Camera &amp; Scenario Input
@@ -464,9 +539,16 @@ export function App() {
                     imageFile={imageFile}
                     imageError={imageError}
                     plateMode={plateMode}
-                    onChangePlateMode={setPlateMode}
+                    webcamPhase={webcamPhase}
+                    onChangePlateMode={(mode) => {
+                      setPlateMode(mode);
+                      if (mode === "static") setWebcamPhase("idle");
+                    }}
                     onSelectFile={handleSelectImage}
                     onCaptureWebcamFrame={handleCaptureWebcamFrame}
+                    onCooldownStateChange={(inCooldown) => {
+                      if (inCooldown) setWebcamPhase("cooldown");
+                    }}
                     registerManualSnap={registerManualSnap}
                   />
 
@@ -484,7 +566,7 @@ export function App() {
                 </div>
 
                 {/* Column 2: Adaptive Decision Flow */}
-                <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
+                <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
                   <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
                       2. Adaptive Decision Flow
@@ -496,7 +578,7 @@ export function App() {
                 </div>
 
                 {/* Column 3: Spoken Guidance & Savings */}
-                <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
+                <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
                   <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
                       3. Spoken Guidance &amp; Savings

@@ -289,7 +289,7 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
   return (
     <div
       aria-label="Interactive Adaptive Inference Flowchart"
-      className="mb-6 rounded-2xl border border-white/[0.08] bg-[#11131A] p-4"
+      className="perspective-[1200px] spatial-card-3d mb-6 rounded-2xl border border-white/[0.08] bg-[#11131A] p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">

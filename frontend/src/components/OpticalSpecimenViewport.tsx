@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { TaskExecutionResponse } from "../types/a11yroute";
+import { SpatialMiniRadar } from "./SpatialMiniRadar";
 
 export type OverlayMode = "all" | "yolo" | "ocr" | "off";
 export type PlateMode = "static" | "webcam";
+export type WebcamLoopPhase = "idle" | "scanning" | "speaking" | "cooldown" | "paused";
 
 interface OpticalSpecimenViewportProps {
   result: TaskExecutionResponse | null;
@@ -11,10 +13,22 @@ interface OpticalSpecimenViewportProps {
   imageFile: File | null;
   imageError: string | null;
   plateMode: PlateMode;
+  webcamPhase: WebcamLoopPhase;
   onChangePlateMode: (mode: PlateMode) => void;
   onSelectFile: (file: File | null) => void;
   onCaptureWebcamFrame: (file: File) => Promise<void>;
+  onCooldownStateChange?: (inCooldown: boolean) => void;
   registerManualSnap?: (snapFn: (() => void) | null) => void;
+}
+
+function dataUrlToJpegFile(dataUrl: string, filename: string): File {
+  const parts = dataUrl.split(",");
+  const byteString = atob(parts[1] || "");
+  const buf = new Uint8Array(byteString.length);
+  for (let i = 0; i < byteString.length; i++) {
+    buf[i] = byteString.charCodeAt(i);
+  }
+  return new File([buf], filename, { type: "image/jpeg" });
 }
 
 export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = ({
@@ -24,9 +38,11 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
   imageFile,
   imageError,
   plateMode,
+  webcamPhase,
   onChangePlateMode,
   onSelectFile,
   onCaptureWebcamFrame,
+  onCooldownStateChange,
   registerManualSnap,
 }) => {
   const [overlayMode, setOverlayMode] = useState<OverlayMode>("all");
@@ -35,7 +51,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
 
   const [streamActive, setStreamActive] = useState(false);
   const [streamPaused, setStreamPaused] = useState(false);
-  const [intervalMs, setIntervalMs] = useState<number>(1500);
+  const [localCooldown, setLocalCooldown] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [liveFrameCount, setLiveFrameCount] = useState(0);
 
@@ -43,10 +59,16 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isLoopActiveRef = useRef(false);
   const isSubmittingRef = useRef(isSubmitting);
   isSubmittingRef.current = isSubmitting;
+  const onCaptureRef = useRef(onCaptureWebcamFrame);
+  onCaptureRef.current = onCaptureWebcamFrame;
 
   const stopCamera = useCallback(() => {
+    isLoopActiveRef.current = false;
+    setLocalCooldown(false);
+    onCooldownStateChange?.(false);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -55,7 +77,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
       videoRef.current.srcObject = null;
     }
     setStreamActive(false);
-  }, []);
+  }, [onCooldownStateChange]);
 
   useEffect(() => {
     if (plateMode !== "webcam") {
@@ -77,7 +99,11 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
         let media: MediaStream;
         try {
           media = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 480 } },
+            video: {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              facingMode: "environment",
+            },
             audio: false,
           });
         } catch {
@@ -112,13 +138,11 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
     };
   }, [plateMode, stopCamera]);
 
-  const captureAndDispatchFrame = useCallback(() => {
-    if (plateMode !== "webcam" || !streamActive || isSubmittingRef.current) {
-      return;
-    }
+  // Capture un-mirrored HD frame from native video dimensions at 0.92 JPEG quality
+  const captureUnmirroredFrameFile = useCallback((): File | null => {
     const video = videoRef.current;
-    if (!video || video.readyState < 2 || video.videoWidth === 0) {
-      return;
+    if (!video || video.readyState < 2 || video.videoWidth <= 0) {
+      return null;
     }
     if (!canvasRef.current) {
       canvasRef.current = document.createElement("canvas");
@@ -127,42 +151,92 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) return null;
 
+    // Draw un-mirrored true pixels so OCR reads text forward cleanly
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(
-      (blob) => {
-        if (!blob || isSubmittingRef.current) return;
-        const frameFile = new File([blob], "webcam_frame.jpg", {
-          type: "image/jpeg",
-        });
-        setLiveFrameCount((c) => c + 1);
-        void onCaptureWebcamFrame(frameFile);
-      },
-      "image/jpeg",
-      0.85
-    );
-  }, [plateMode, streamActive, onCaptureWebcamFrame]);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    return dataUrlToJpegFile(dataUrl, "webcam_frame.jpg");
+  }, []);
+
+  const handleManualSnap = useCallback(() => {
+    if (plateMode !== "webcam" || !streamActive || isSubmittingRef.current) {
+      return;
+    }
+    const frameFile = captureUnmirroredFrameFile();
+    if (!frameFile) return;
+    setLiveFrameCount((c) => c + 1);
+    void onCaptureRef.current(frameFile);
+  }, [plateMode, streamActive, captureUnmirroredFrameFile]);
 
   useEffect(() => {
     if (!registerManualSnap) return;
     if (plateMode === "webcam" && streamActive) {
-      registerManualSnap(captureAndDispatchFrame);
+      registerManualSnap(handleManualSnap);
     } else {
       registerManualSnap(null);
     }
     return () => registerManualSnap(null);
-  }, [plateMode, streamActive, captureAndDispatchFrame, registerManualSnap]);
+  }, [plateMode, streamActive, handleManualSnap, registerManualSnap]);
 
+  // Sequential Speak-Then-Capture Async Loop (ZERO blind setInterval)
   useEffect(() => {
-    if (plateMode !== "webcam" || !streamActive || streamPaused || intervalMs <= 0) {
+    if (plateMode !== "webcam" || !streamActive || streamPaused) {
+      isLoopActiveRef.current = false;
+      setLocalCooldown(false);
+      onCooldownStateChange?.(false);
       return;
     }
-    const timer = window.setInterval(() => {
-      captureAndDispatchFrame();
-    }, intervalMs);
-    return () => window.clearInterval(timer);
-  }, [plateMode, streamActive, streamPaused, intervalMs, captureAndDispatchFrame]);
+
+    isLoopActiveRef.current = true;
+
+    const runSequentialLoop = async () => {
+      while (isLoopActiveRef.current) {
+        // Wait until video frame buffer is ready
+        const video = videoRef.current;
+        if (!video || video.readyState < 2 || video.videoWidth <= 0) {
+          await new Promise((r) => setTimeout(r, 150));
+          continue;
+        }
+
+        const frameFile = captureUnmirroredFrameFile();
+        if (!frameFile) {
+          await new Promise((r) => setTimeout(r, 150));
+          continue;
+        }
+
+        setLiveFrameCount((c) => c + 1);
+        setLocalCooldown(false);
+        onCooldownStateChange?.(false);
+
+        // Awaits both /api/v1/tasks/route-with-image AND full utterance.onend speech completion
+        await onCaptureRef.current(frameFile);
+
+        if (!isLoopActiveRef.current) break;
+
+        // Wait 1.5s cooldown after speech completes before scanning next frame
+        setLocalCooldown(true);
+        onCooldownStateChange?.(true);
+        await new Promise((r) => setTimeout(r, 1500));
+        setLocalCooldown(false);
+        onCooldownStateChange?.(false);
+      }
+    };
+
+    void runSequentialLoop();
+
+    return () => {
+      isLoopActiveRef.current = false;
+      setLocalCooldown(false);
+      onCooldownStateChange?.(false);
+    };
+  }, [
+    plateMode,
+    streamActive,
+    streamPaused,
+    captureUnmirroredFrameFile,
+    onCooldownStateChange,
+  ]);
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -192,6 +266,19 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
     result?.image_height ||
     (plateMode === "webcam" ? videoRef.current?.videoHeight : naturalSize?.h) ||
     480;
+
+  let statusLabel = `LIVE · ${liveFrameCount} FRAMES`;
+  if (streamPaused) {
+    statusLabel = "PAUSED";
+  } else if (webcamPhase === "scanning") {
+    statusLabel = "SCANNING FRAME...";
+  } else if (webcamPhase === "speaking") {
+    statusLabel = "SPEAKING GUIDANCE...";
+  } else if (localCooldown || webcamPhase === "cooldown") {
+    statusLabel = "NEXT SCAN IN 1.5S";
+  } else if (!streamActive) {
+    statusLabel = "STARTING HD CAMERA...";
+  }
 
   return (
     <div>
@@ -285,26 +372,25 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
               </div>
             ) : (
               <div className="relative flex h-full w-full items-center justify-center">
-                <div className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-[#08090D]/85 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-emerald-400 backdrop-blur-md">
+                <div className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-[#08090D]/90 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-emerald-400 backdrop-blur-md">
                   <span
-                    className={`inline-block h-2 w-2 rounded-full bg-rose-500 ${
-                      streamActive && !streamPaused ? "animate-pulse" : ""
+                    className={`inline-block h-2 w-2 rounded-full ${
+                      webcamPhase === "speaking"
+                        ? "bg-amber-400 animate-pulse"
+                        : webcamPhase === "scanning"
+                          ? "bg-emerald-400 animate-ping"
+                          : "bg-rose-500"
                     }`}
                   />
-                  <span>
-                    {streamPaused
-                      ? "PAUSED"
-                      : streamActive
-                        ? `LIVE CAM · ${liveFrameCount} FRAMES`
-                        : "STARTING CAMERA..."}
-                  </span>
+                  <span>{statusLabel}</span>
                 </div>
 
+                {/* Natural mirrored preview while capture canvas stays un-mirrored */}
                 <video
                   ref={videoRef}
                   playsInline
                   muted
-                  className="h-full w-full object-contain"
+                  className="h-full w-full scale-x-[-1] object-contain"
                 />
 
                 {hasAnyBoxes && overlayMode !== "off" && (
@@ -319,28 +405,30 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
                         const [x1, y1, x2, y2] = det.bbox;
                         const bw = Math.max(2, x2 - x1);
                         const bh = Math.max(2, y2 - y1);
+                        // Mirror X position to align cleanly with visually mirrored <video>
+                        const drawX1 = Math.max(0, svgW - x2);
                         const labelText = `${det.label.toUpperCase()} ${Math.round(
                           det.confidence * 100
                         )}%`;
-                        const fontSize = Math.max(12, Math.round(svgW * 0.025));
-                        const tagW = Math.max(70, labelText.length * fontSize * 0.64);
-                        const tagH = fontSize + 8;
+                        const fontSize = Math.max(14, Math.round(svgW * 0.022));
+                        const tagW = Math.max(76, labelText.length * fontSize * 0.64);
+                        const tagH = fontSize + 10;
                         const tagY = y1 - tagH > 0 ? y1 - tagH : y1;
 
                         return (
                           <g key={`cam-yolo-${idx}`}>
                             <rect
-                              x={x1}
+                              x={drawX1}
                               y={y1}
                               width={bw}
                               height={bh}
                               rx="4"
                               fill="rgba(244, 63, 94, 0.14)"
                               stroke="#F43F5E"
-                              strokeWidth={Math.max(2.5, svgW * 0.004)}
+                              strokeWidth={Math.max(2.5, svgW * 0.0035)}
                             />
                             <rect
-                              x={x1}
+                              x={drawX1}
                               y={tagY}
                               width={tagW}
                               height={tagH}
@@ -348,8 +436,8 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
                               fill="#F43F5E"
                             />
                             <text
-                              x={x1 + 5}
-                              y={tagY + fontSize + 1}
+                              x={drawX1 + 6}
+                              y={tagY + fontSize + 2}
                               fill="#FFFFFF"
                               fontSize={fontSize}
                               fontWeight="600"
@@ -462,7 +550,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
               Drop a camera frame or select a scenario below
             </p>
             <p className="mt-1 text-xs text-slate-400">
-              Supports JPG, PNG, WebP or live webcam feed.
+              Supports JPG, PNG, WebP or live HD webcam feed.
             </p>
             <button
               type="button"
@@ -508,30 +596,18 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
         )}
       </div>
 
-      {/* Live Webcam Cadence Bar */}
+      {/* 3D Spatial Mini-Radar / Vision Cone Indicator */}
+      <SpatialMiniRadar
+        result={result}
+        isScanning={isSubmitting || webcamPhase === "scanning"}
+      />
+
+      {/* Sequential Speak-Then-Capture Loop Controls */}
       {plateMode === "webcam" && streamActive && !cameraError && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#08090D] px-3 py-2 font-mono text-[11px]">
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-400">RATE:</span>
-            {[
-              { label: "1.5s", ms: 1500 },
-              { label: "3.0s", ms: 3000 },
-              { label: "Manual", ms: 0 },
-            ].map((opt) => (
-              <button
-                key={opt.label}
-                type="button"
-                onClick={() => setIntervalMs(opt.ms)}
-                className={`rounded-lg px-2 py-1 transition-all duration-150 active:scale-[0.98] ${
-                  intervalMs === opt.ms
-                    ? "bg-emerald-500 font-semibold text-slate-950"
-                    : "bg-white/5 text-slate-300 hover:text-white"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <span className="text-slate-300">
+            {statusLabel} <span className="text-slate-500">({liveFrameCount})</span>
+          </span>
 
           <div className="flex items-center gap-2">
             <button
@@ -539,11 +615,11 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
               onClick={() => setStreamPaused((p) => !p)}
               className="rounded-lg bg-white/5 px-2.5 py-1 text-slate-300 transition-all duration-150 hover:text-white active:scale-[0.98]"
             >
-              {streamPaused ? "Resume" : "Pause"}
+              {streamPaused ? "Resume Loop" : "Pause Loop"}
             </button>
             <button
               type="button"
-              onClick={captureAndDispatchFrame}
+              onClick={handleManualSnap}
               disabled={isSubmitting}
               className="rounded-lg bg-emerald-500 px-3 py-1 font-semibold text-slate-950 transition-all duration-150 active:scale-[0.98] disabled:opacity-40"
             >

@@ -107,20 +107,20 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
       className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16"
     >
       <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-        {/* Left Column: Value Proposition */}
+        {/* Left Column: Clear Mission Typography */}
         <div className="lg:col-span-5">
           <h1
             id="hero-headline"
             className="font-sans text-4xl font-bold tracking-tight text-white md:text-5xl md:leading-[1.1]"
           >
-            Smart AI Routing for Assistive Wearables.
+            AI Vision &amp; Real-Time Audio Guidance for the Visually Impaired.
           </h1>
 
-          <p className="mt-5 text-lg leading-relaxed text-slate-400">
-            Instead of sending every camera frame to a slow, expensive Cloud AI,
-            A11yRoute dynamically builds an optimal execution path&mdash;handling urgent
-            street hazards locally in &lt;50ms and escalating to Cloud VLM only when
-            uncertainty or risk demands it.
+          <p className="mt-5 text-lg leading-relaxed text-slate-300">
+            Built for blind and low-vision users&mdash;A11yRoute turns smart glasses
+            into an instant safety companion, detecting street hazards on-device in
+            &lt;50ms and speaking clear voice warnings without waiting on slow cloud
+            servers.
           </p>
 
           {/* 2 Clear Action Buttons */}
@@ -156,7 +156,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
         </div>
 
         {/* Right Column: Live 3D Spatial Vision & Smart-Glasses Scene */}
-        <div className="lg:col-span-7">
+        <div className="perspective-[1200px] lg:col-span-7">
           <SpatialHero3D scene={activeScene} />
 
           {/* 5 Clickable Scene Pills synced with the 3D viewport */}

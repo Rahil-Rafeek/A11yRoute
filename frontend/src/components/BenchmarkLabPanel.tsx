@@ -119,9 +119,9 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
         </div>
       )}
 
-      {/* Clean 4-Card KPI Strip with Crisp White Numbers */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5">
+      {/* Clean 4-Card KPI Strip with 3D Spatial Depth */}
+      <div className="perspective-[1200px] grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A]/95 p-5 backdrop-blur-md">
           <div className="font-mono text-xs uppercase tracking-wider text-slate-400">
             Latency Speedup
           </div>
@@ -135,7 +135,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5">
+        <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A]/95 p-5 backdrop-blur-md">
           <div className="font-mono text-xs uppercase tracking-wider text-slate-400">
             Compute Saved
           </div>
@@ -149,7 +149,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5">
+        <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A]/95 p-5 backdrop-blur-md">
           <div className="font-mono text-xs uppercase tracking-wider text-slate-400">
             Cloud Calls Avoided
           </div>
@@ -163,7 +163,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5">
+        <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A]/95 p-5 backdrop-blur-md">
           <div className="font-mono text-xs uppercase tracking-wider text-slate-400">
             Safety Accuracy
           </div>
@@ -221,16 +221,16 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                           / {s.fixed_actual_latency_ms.toFixed(0)}
                         </span>
                       </div>
-                      <div className="space-y-1">
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/5">
+                      <div className="space-y-1.5">
+                        <div className="h-2.5 w-full overflow-hidden rounded-md bg-white/[0.04] p-[1px]">
                           <div
-                            className="h-full rounded-full bg-slate-600"
+                            className="spatial-bar-3d h-full rounded bg-slate-600 transition-all duration-300"
                             style={{ width: `${fixedW}%` }}
                           />
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/5">
+                        <div className="h-2.5 w-full overflow-hidden rounded-md bg-white/[0.04] p-[1px]">
                           <div
-                            className={`h-full rounded-full ${
+                            className={`spatial-bar-3d h-full rounded transition-all duration-300 ${
                               s.escalated_at_runtime ? "bg-rose-500" : "bg-emerald-500"
                             }`}
                             style={{ width: `${adaptW}%` }}
@@ -268,16 +268,16 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                           / {s.fixed_cost_units.toFixed(1)}
                         </span>
                       </div>
-                      <div className="space-y-1">
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/5">
+                      <div className="space-y-1.5">
+                        <div className="h-2.5 w-full overflow-hidden rounded-md bg-white/[0.04] p-[1px]">
                           <div
-                            className="h-full rounded-full bg-slate-600"
+                            className="spatial-bar-3d h-full rounded bg-slate-600 transition-all duration-300"
                             style={{ width: `${fixedW}%` }}
                           />
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/5">
+                        <div className="h-2.5 w-full overflow-hidden rounded-md bg-white/[0.04] p-[1px]">
                           <div
-                            className={`h-full rounded-full ${
+                            className={`spatial-bar-3d h-full rounded transition-all duration-300 ${
                               s.escalated_at_runtime ? "bg-rose-500" : "bg-emerald-500"
                             }`}
                             style={{ width: `${adaptW}%` }}

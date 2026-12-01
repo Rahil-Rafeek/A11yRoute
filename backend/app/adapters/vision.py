@@ -81,7 +81,9 @@ class YoloDetectorAdapter:
         infer_start = time.perf_counter()
         results = model.predict(
             source=rgb_image,
+            imgsz=640,
             conf=self._conf_threshold,
+            iou=0.45,
             device=self._device,
             verbose=False,
         )
@@ -102,7 +104,11 @@ class YoloDetectorAdapter:
                         DetectedObject(label=label, confidence=conf, bbox=xyxy)
                     )
 
-        detections.sort(key=lambda d: d.confidence, reverse=True)
+        # Prioritize closest & most certain hazards using confidence * bbox area
+        detections.sort(
+            key=lambda d: d.confidence * max(1.0, (d.bbox[2] - d.bbox[0]) * (d.bbox[3] - d.bbox[1])),
+            reverse=True,
+        )
         return VisionOutput(
             detections=detections,
             object_count=len(detections),
