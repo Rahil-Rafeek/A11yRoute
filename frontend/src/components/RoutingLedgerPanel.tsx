@@ -40,7 +40,9 @@ const DECISION_NODES: DecisionNodeSpec[] = [
 
 function buildPlainEnglishDecision(result: TaskExecutionResponse): string {
   const latency = Math.round(result.actual_total_latency_ms);
-  const costSaved = result.baseline_comparison?.cost_savings_pct ?? result.plan.estimated_cost_savings_pct;
+  const costSaved =
+    result.baseline_comparison?.cost_savings_pct ??
+    result.plan.estimated_cost_savings_pct;
   const yoloRan = Boolean(result.vision_output);
   const ocrRan = Boolean(result.ocr_output);
   const vlmStage = result.execution_stages.find(
@@ -121,13 +123,12 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
   return (
     <div className="flex h-full flex-col justify-between p-5">
       <div>
-        {/* 3-Step Visual Decision Flow */}
         <div className="mb-3 flex items-center justify-between">
-          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
             Adaptive Decision Flow
           </span>
           {isSubmitting && (
-            <span className="animate-pulse-line font-mono text-[11px] uppercase text-signal">
+            <span className="animate-pulse-line font-mono text-[11px] uppercase text-[#FACC15]">
               Routing...
             </span>
           )}
@@ -148,28 +149,29 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
               hasResult &&
               !isSkipped &&
               (isEscalated || isBlocked || isEscalatedOrBlocked);
-            const isActiveLocal = hasResult && !isSkipped && !isBlocked && !isActiveVlmHighRisk;
+            const isActiveLocal =
+              hasResult && !isSkipped && !isBlocked && !isActiveVlmHighRisk;
 
-            let cardClasses = "border-signal/40 bg-surface text-ink";
+            let cardClasses = "border-[#FACC15] bg-[#121215] text-[#FAFAFA]";
             let badgeText = `STANDBY · ${spec.baselineMsLabel}`;
-            let badgeClasses = "border border-signal/40 text-muted";
+            let badgeClasses = "bg-zinc-900 text-zinc-300";
 
             if (isSkipped) {
-              cardClasses = "border-signal/25 bg-canvas opacity-50";
+              cardClasses = "border-[#FACC15]/35 bg-[#09090B] opacity-55";
               badgeText = "SKIPPED · SAVED BATTERY";
-              badgeClasses = "border border-signal/30 text-muted";
+              badgeClasses = "bg-zinc-900 text-zinc-400";
             } else if (isBlocked) {
-              cardClasses = "border-alert bg-alert/15";
+              cardClasses = "border-2 border-[#EF4444] bg-[#EF4444]/15";
               badgeText = "BLOCKED · BATTERY SAVER";
-              badgeClasses = "border border-alert bg-alert text-[#FAFAFA]";
+              badgeClasses = "bg-[#EF4444] text-white font-semibold";
             } else if (isEscalated || isActiveVlmHighRisk) {
-              cardClasses = "border-alert bg-alert/15";
+              cardClasses = "border-2 border-[#EF4444] bg-[#EF4444]/15";
               badgeText = `ESCALATED · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
-              badgeClasses = "border border-alert bg-alert text-[#FAFAFA]";
+              badgeClasses = "bg-[#EF4444] text-white font-semibold";
             } else if (isActiveLocal) {
-              cardClasses = "border-signal bg-surface";
+              cardClasses = "border-2 border-[#FACC15] bg-[#121215]";
               badgeText = `ACTIVE · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
-              badgeClasses = "border border-signal bg-signal text-signal-ink";
+              badgeClasses = "bg-[#FACC15] text-black font-semibold";
             }
 
             let detailLine = `${spec.modelSubtitle} — ${spec.baselineMsLabel}`;
@@ -179,9 +181,17 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
               detailLine = top
                 ? `Found ${count} object${count === 1 ? "" : "s"} (${top.label} ${Math.round(top.confidence * 100)}%) in ${stage?.measured_ms.toFixed(0) ?? result.vision_output.inference_ms}ms`
                 : `Checked image in ${stage?.measured_ms.toFixed(0) ?? result.vision_output.inference_ms}ms (0 clear objects)`;
-            } else if (isActiveLocal && spec.id === "paddleocr_reader" && result?.ocr_output) {
+            } else if (
+              isActiveLocal &&
+              spec.id === "paddleocr_reader" &&
+              result?.ocr_output
+            ) {
               detailLine = `Extracted ${result.ocr_output.line_count} text line${result.ocr_output.line_count === 1 ? "" : "s"} in ${stage?.measured_ms.toFixed(0) ?? result.ocr_output.inference_ms}ms`;
-            } else if ((isEscalated || isActiveLocal) && spec.id === "vlm_contextual_reasoner" && result?.vlm_output) {
+            } else if (
+              (isEscalated || isActiveLocal) &&
+              spec.id === "vlm_contextual_reasoner" &&
+              result?.vlm_output
+            ) {
               detailLine = `Deep reasoning complete (${result.vlm_output.provider_mode})`;
             } else if (isBlocked) {
               detailLine = "Needs Cloud AI, paused to stay under Battery Saver cap";
@@ -192,20 +202,20 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
                 <div className={`border p-3.5 transition ${cardClasses}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="font-sans text-sm font-bold text-ink">
+                      <div className="font-sans text-sm font-bold text-[#FAFAFA]">
                         {spec.stepTitle}
                       </div>
-                      <div className="font-mono text-[11px] text-muted">
+                      <div className="font-mono text-[11px] text-[#A1A1AA]">
                         ({spec.modelSubtitle} — {spec.baselineMsLabel})
                       </div>
                     </div>
                     <span
-                      className={`px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${badgeClasses}`}
+                      className={`px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${badgeClasses}`}
                     >
                       {badgeText}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-xs text-ink/90">{detailLine}</p>
+                  <p className="mt-1.5 text-xs text-[#FAFAFA]/90">{detailLine}</p>
                 </div>
 
                 {idx < DECISION_NODES.length - 1 && (
@@ -213,8 +223,8 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
                     className="flex items-center justify-center py-1"
                     aria-hidden="true"
                   >
-                    <div className="flex flex-col items-center leading-none text-signal">
-                      <span className="h-3 w-px bg-signal" />
+                    <div className="flex flex-col items-center leading-none text-[#FACC15]">
+                      <span className="h-3 w-[2px] bg-[#FACC15]" />
                       <span className="font-mono text-xs font-bold">↓</span>
                     </div>
                   </div>
@@ -226,22 +236,22 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
 
         {/* Plain-English Decision Box */}
         <div
-          className={`mt-5 border p-4 ${
+          className={`mt-5 border-2 p-4 ${
             isEscalatedOrBlocked
-              ? "border-alert bg-alert/15"
-              : "border-signal bg-surface"
+              ? "border-[#EF4444] bg-[#EF4444]/15"
+              : "border-[#FACC15] bg-[#121215]"
           }`}
         >
           <div
             className={`mb-1 font-mono text-[11px] font-semibold uppercase tracking-wider ${
-              isEscalatedOrBlocked ? "text-alert" : "text-signal"
+              isEscalatedOrBlocked ? "text-[#EF4444]" : "text-[#FACC15]"
             }`}
           >
             {isEscalatedOrBlocked
               ? "Why A11yRoute Escalated / Warned"
               : "Plain-English Decision"}
           </div>
-          <p className="font-sans text-sm leading-relaxed text-ink">
+          <p className="font-sans text-sm leading-relaxed text-[#FAFAFA]">
             {isSubmitting
               ? "Checking fast local models first to decide whether Deep Cloud AI is needed..."
               : result
@@ -252,31 +262,30 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
       </div>
 
       {/* Expandable Technical Trace & Raw JSON Toggle */}
-      <div className="mt-5 border-t border-signal/40 pt-3">
+      <div className="mt-5 border-t-[1.5px] border-[#FACC15] pt-3">
         <button
           type="button"
           onClick={() => setShowTechnicalTrace((v) => !v)}
-          className="flex w-full items-center justify-between font-mono text-[11px] uppercase tracking-wider text-muted hover:text-signal"
+          className="flex w-full items-center justify-between font-mono text-[11px] uppercase tracking-wider text-[#A1A1AA] hover:text-[#FACC15]"
         >
           <span>Show Raw JSON &amp; Technical Trace</span>
           <span>{showTechnicalTrace ? "Hide −" : "Expand +"}</span>
         </button>
 
         {showTechnicalTrace && (
-          <div className="mt-3 space-y-4 border border-signal/50 bg-surface p-3.5 text-xs">
+          <div className="mt-3 space-y-4 border-[1.5px] border-[#FACC15] bg-[#121215] p-3.5 text-xs">
             {!result ? (
-              <p className="font-mono text-[11px] text-muted">
+              <p className="font-mono text-[11px] text-[#A1A1AA]">
                 No execution trace yet. Run a scenario first.
               </p>
             ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-signal/30 pb-2 font-mono text-[11px] text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#FACC15] pb-2 font-mono text-[11px] text-[#A1A1AA]">
                   <span>PATHWAY: {result.plan.pathway_id}</span>
                   <span>TOTAL: {result.actual_total_latency_ms.toFixed(1)} ms</span>
                 </div>
 
-                {/* All Stage Results with Expandable Raw JSON */}
-                <div className="divide-y divide-signal/25">
+                <div className="divide-y divide-[#FACC15]/40">
                   {result.execution_stages.map((stage) => {
                     const isOpen = expandedStageId === stage.component_id;
                     return (
@@ -290,21 +299,21 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
                           }
                           className="flex w-full items-center justify-between gap-2 text-left font-mono text-[11px]"
                         >
-                          <span className="font-semibold text-ink">
+                          <span className="font-semibold text-[#FAFAFA]">
                             {stage.component_id}
                           </span>
-                          <span className="text-muted">
+                          <span className="text-[#A1A1AA]">
                             {stage.status} · {stage.measured_ms.toFixed(1)}ms{" "}
-                            <span className="text-signal">
+                            <span className="text-[#FACC15]">
                               {isOpen ? "[−]" : "[+]"}
                             </span>
                           </span>
                         </button>
                         {isOpen && (
                           <div className="mt-2 space-y-2">
-                            <p className="text-xs text-muted">{stage.detail}</p>
+                            <p className="text-xs text-[#A1A1AA]">{stage.detail}</p>
                             {stage.output && (
-                              <pre className="max-h-48 overflow-auto border border-signal/40 bg-canvas p-2.5 font-mono text-[10px] text-ink">
+                              <pre className="max-h-48 overflow-auto border border-[#FACC15] bg-[#09090B] p-2.5 font-mono text-[10px] text-[#FAFAFA]">
                                 {JSON.stringify(stage.output, null, 2)}
                               </pre>
                             )}
@@ -315,32 +324,31 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
                   })}
                 </div>
 
-                {/* OCR & Vision Summary */}
                 {result.ocr_output && (
-                  <div className="border-t border-signal/30 pt-2">
-                    <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase text-signal">
+                  <div className="border-t border-[#FACC15]/40 pt-2">
+                    <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase text-[#FACC15]">
                       <span>OCR Lines ({result.ocr_output.line_count})</span>
                       {result.ocr_output.full_text && (
                         <button
                           type="button"
                           onClick={handleCopyOcr}
-                          className="underline hover:text-ink"
+                          className="underline hover:text-[#FAFAFA]"
                         >
                           {copiedOcr ? "Copied" : "Copy Text"}
                         </button>
                       )}
                     </div>
-                    <p className="font-mono text-[11px] text-ink">
+                    <p className="font-mono text-[11px] text-[#FAFAFA]">
                       {result.ocr_output.full_text || "No text lines detected."}
                     </p>
                   </div>
                 )}
 
-                <details className="border-t border-signal/30 pt-2">
-                  <summary className="cursor-pointer font-mono text-[10px] uppercase text-signal">
+                <details className="border-t border-[#FACC15]/40 pt-2">
+                  <summary className="cursor-pointer font-mono text-[10px] uppercase text-[#FACC15]">
                     Full Response JSON Payload
                   </summary>
-                  <pre className="mt-2 max-h-56 overflow-auto border border-signal/40 bg-canvas p-2.5 font-mono text-[10px] text-ink">
+                  <pre className="mt-2 max-h-56 overflow-auto border border-[#FACC15] bg-[#09090B] p-2.5 font-mono text-[10px] text-[#FAFAFA]">
                     {JSON.stringify(result, null, 2)}
                   </pre>
                 </details>

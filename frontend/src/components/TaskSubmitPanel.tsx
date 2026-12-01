@@ -141,15 +141,15 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
       {/* 3 Simple One-Click Test Scenarios */}
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
             One-Click Test Scenarios
           </span>
-          <span className="font-mono text-[10px] uppercase text-signal">
+          <span className="font-mono text-[10px] uppercase text-[#FACC15]">
             Click to run
           </span>
         </div>
 
-        <div className="divide-y divide-signal/40 border border-signal bg-surface">
+        <div className="divide-y divide-[#FACC15] border-[1.5px] border-[#FACC15] bg-[#121215]">
           {JUDGE_SCENARIOS.map((scn) => {
             const isSelected = activeScenarioId === scn.id;
             return (
@@ -160,8 +160,8 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                 onClick={() => handlePickScenario(scn)}
                 className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition disabled:opacity-60 ${
                   isSelected
-                    ? "bg-signal text-signal-ink"
-                    : "bg-transparent text-ink hover:bg-canvas"
+                    ? "bg-[#FACC15] text-black"
+                    : "bg-transparent text-[#FAFAFA] hover:bg-[#09090B]"
                 }`}
               >
                 <div>
@@ -170,7 +170,7 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                   </div>
                   <div
                     className={`text-xs ${
-                      isSelected ? "text-signal-ink/80" : "text-muted"
+                      isSelected ? "text-black/75" : "text-[#A1A1AA]"
                     }`}
                   >
                     {scn.subtitle}
@@ -178,7 +178,7 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                 </div>
                 <span
                   className={`shrink-0 font-mono text-[11px] font-semibold uppercase ${
-                    isSelected ? "text-signal-ink" : "text-signal"
+                    isSelected ? "text-black" : "text-[#FACC15]"
                   }`}
                 >
                   {isSelected && isSubmitting ? "Running..." : "Test →"}
@@ -191,11 +191,11 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
 
       {/* Simple Battery Mode Toggle */}
       <div>
-        <span className="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
+        <span className="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
           Battery Mode
         </span>
         <div
-          className="grid grid-cols-3 divide-x divide-signal border border-signal"
+          className="grid grid-cols-3 divide-x divide-[#FACC15] border-[1.5px] border-[#FACC15]"
           role="radiogroup"
           aria-label="Battery Mode"
         >
@@ -212,14 +212,14 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                 }
                 className={`px-2 py-2 text-center transition ${
                   active
-                    ? "bg-signal text-signal-ink"
-                    : "bg-canvas text-ink hover:bg-surface"
+                    ? "bg-[#FACC15] text-black"
+                    : "bg-[#09090B] text-[#FAFAFA] hover:bg-[#121215]"
                 }`}
               >
                 <div className="font-sans text-xs font-semibold">{mode.label}</div>
                 <div
                   className={`font-mono text-[10px] ${
-                    active ? "text-signal-ink/80" : "text-muted"
+                    active ? "text-black/80" : "text-[#A1A1AA]"
                   }`}
                 >
                   {mode.note}
@@ -230,11 +230,11 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
         </div>
       </div>
 
-      {/* Primary Action Button */}
+      {/* Primary Action Button: Solid Yellow with Black Semibold Text */}
       <button
         type="submit"
         disabled={isSubmitting || payload.task_description.trim().length < 3}
-        className="w-full border border-signal bg-signal px-4 py-3 font-sans text-sm font-bold text-signal-ink transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full bg-[#FACC15] px-4 py-3 font-sans text-sm font-semibold text-black transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {isSubmitting
           ? "Analyzing Scene..."
@@ -244,22 +244,22 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
       </button>
 
       {/* Collapsible Custom Question & Sensor Settings */}
-      <div className="border-t border-signal/30 pt-3">
+      <div className="border-t-[1.5px] border-[#FACC15] pt-3">
         <button
           type="button"
           onClick={() => setShowCustomControls((prev) => !prev)}
-          className="flex w-full items-center justify-between font-mono text-[11px] uppercase tracking-wider text-muted hover:text-signal"
+          className="flex w-full items-center justify-between font-mono text-[11px] uppercase tracking-wider text-[#A1A1AA] hover:text-[#FACC15]"
         >
           <span>Custom Question &amp; Scene Options</span>
           <span>{showCustomControls ? "Hide −" : "Edit +"}</span>
         </button>
 
         {showCustomControls && (
-          <div className="mt-3 space-y-3 border border-signal/40 bg-surface p-3">
+          <div className="mt-3 space-y-3 bg-[#121215] p-3">
             <div>
               <label
                 htmlFor="task-description"
-                className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted"
+                className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#A1A1AA]"
               >
                 What should A11yRoute check?
               </label>
@@ -273,7 +273,7 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                 onChange={(e) =>
                   onChangePayload({ ...payload, task_description: e.target.value })
                 }
-                className="w-full resize-none border border-signal/50 bg-canvas p-2 font-sans text-xs text-ink focus:border-signal focus:outline-none"
+                className="w-full resize-none border border-[#FACC15] bg-[#09090B] p-2 font-sans text-xs text-[#FAFAFA] focus:outline-none"
               />
             </div>
 
@@ -281,7 +281,7 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
               <div>
                 <label
                   htmlFor="environment"
-                  className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted"
+                  className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#A1A1AA]"
                 >
                   Environment
                 </label>
@@ -294,7 +294,7 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                       environment: e.target.value as EnvironmentType,
                     })
                   }
-                  className="w-full border border-signal/50 bg-canvas px-2 py-1.5 font-sans text-xs text-ink focus:border-signal focus:outline-none"
+                  className="w-full border border-[#FACC15] bg-[#09090B] px-2 py-1.5 font-sans text-xs text-[#FAFAFA] focus:outline-none"
                 >
                   <option value="outdoor">Outdoor</option>
                   <option value="street_crossing">Street Crossing</option>
@@ -306,7 +306,7 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
               <div>
                 <label
                   htmlFor="modality"
-                  className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted"
+                  className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#A1A1AA]"
                 >
                   Input Type
                 </label>
@@ -319,7 +319,7 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                       modality: e.target.value as Modality,
                     })
                   }
-                  className="w-full border border-signal/50 bg-canvas px-2 py-1.5 font-sans text-xs text-ink focus:border-signal focus:outline-none"
+                  className="w-full border border-[#FACC15] bg-[#09090B] px-2 py-1.5 font-sans text-xs text-[#FAFAFA] focus:outline-none"
                 >
                   <option value="image">Single Image</option>
                   <option value="video_frame">Video Frame</option>
@@ -329,7 +329,7 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-3 pt-1 font-mono text-[10px] uppercase text-ink">
+            <div className="flex flex-wrap gap-3 pt-1 font-mono text-[10px] uppercase text-[#FAFAFA]">
               <label className="inline-flex cursor-pointer items-center gap-1.5">
                 <input
                   type="checkbox"

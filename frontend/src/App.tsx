@@ -188,7 +188,7 @@ export function App() {
             ? "Cloud AI escalation paused by Battery Saver."
             : "Handled locally without Cloud AI.";
         setLiveAnnouncement(
-          `Routed in ${result.actual_total_latency_ms.toFixed(0)} milliseconds. ${escalationNote} ${result.assistive_response || ""}`
+          `Routed in ${result.actual_total_latency_ms.toFixed(0)} milliseconds. ${escalationNote}`
         );
 
         const [h, hist, met] = await Promise.all([
@@ -263,40 +263,40 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="theme-shell min-h-screen bg-[#09090B] text-[#FAFAFA]">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
 
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-signal focus:px-4 focus:py-2 focus:font-sans focus:text-xs focus:font-bold focus:text-signal-ink"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-[#FACC15] focus:px-4 focus:py-2 focus:font-sans focus:text-xs focus:font-semibold focus:text-black"
       >
         Skip to main content
       </a>
 
-      <div className="mx-auto min-h-screen max-w-[1440px] border-x border-signal">
-        {/* Top Masthead bordered at bottom by 1px solid #FACC15 */}
-        <header className="border-b border-signal bg-surface px-5 py-3.5">
+      <div className="mx-auto min-h-screen max-w-[1440px] border-x-2 border-[#FACC15]">
+        {/* Sticky Top Masthead with extra top padding so logo & title never clip */}
+        <header className="sticky top-0 z-30 border-b-2 border-[#FACC15] bg-[#121215] px-5 pt-4 pb-3.5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             {/* Brand + Plain-English Subtitle */}
             <div className="flex items-center gap-3.5">
               <A11yLogo className="h-9 w-9 shrink-0" />
               <div>
-                <div className="flex items-baseline gap-2.5">
-                  <h1 className="font-sans text-xl font-bold tracking-[-0.02em] text-ink">
+                <div className="flex items-center gap-2.5">
+                  <h1 className="font-sans text-xl font-bold leading-none tracking-[-0.02em] text-[#FAFAFA]">
                     A11yRoute
                   </h1>
-                  <span className="border border-signal/50 px-1.5 py-0.5 font-mono text-[10px] uppercase text-signal">
-                    {health ? "API Live" : "Offline"}
+                  <span className="bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-medium uppercase text-[#FACC15]">
+                    {health ? "API LIVE" : "OFFLINE"}
                   </span>
                   {isSpeaking && (
-                    <span className="border border-alert bg-alert/15 px-1.5 py-0.5 font-mono text-[10px] uppercase text-alert">
-                      Speaking
+                    <span className="bg-[#EF4444]/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#EF4444]">
+                      SPEAKING
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 font-sans text-xs text-muted md:text-sm">
+                <p className="mt-1 font-sans text-xs text-[#A1A1AA] md:text-sm">
                   Adaptive AI Vision for Assistive Wearables &mdash; Instant Local
                   Safety, Cloud AI Only When Needed.
                 </p>
@@ -304,11 +304,11 @@ export function App() {
             </div>
 
             {/* Right Controls: Simple Tabs + Contrast Mode Toggle */}
-            <div className="flex flex-wrap items-center gap-5">
+            <div className="flex flex-wrap items-center gap-4">
               <nav
                 role="tablist"
                 aria-label="Primary navigation"
-                className="flex items-center gap-5"
+                className="flex items-center gap-2"
               >
                 {(
                   [
@@ -325,10 +325,10 @@ export function App() {
                       type="button"
                       aria-selected={selected}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`border-b-2 pb-1 font-sans text-sm font-semibold transition ${
+                      className={`px-3 py-1.5 font-sans text-xs font-semibold transition ${
                         selected
-                          ? "border-signal text-signal"
-                          : "border-transparent text-muted hover:text-ink"
+                          ? "bg-[#FACC15] text-black"
+                          : "bg-zinc-900 text-zinc-300 hover:text-[#FAFAFA]"
                       }`}
                     >
                       {tab.label}
@@ -341,13 +341,13 @@ export function App() {
                 type="button"
                 aria-pressed={highContrastBlack}
                 onClick={() => setHighContrastBlack((prev) => !prev)}
-                className={`border px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider transition ${
+                className={`px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-wider transition ${
                   highContrastBlack
-                    ? "border-signal bg-signal font-semibold text-signal-ink"
-                    : "border-signal text-ink hover:bg-signal hover:text-signal-ink"
+                    ? "bg-zinc-900 text-[#FACC15] hover:bg-[#FACC15] hover:text-black"
+                    : "bg-[#FACC15] font-semibold text-black"
                 }`}
               >
-                {highContrastBlack ? "Black / Yellow" : "Light Mode"}
+                {highContrastBlack ? "High Contrast: ON" : "Light Mode"}
               </button>
             </div>
           </div>
@@ -357,26 +357,26 @@ export function App() {
           {error && (
             <div
               role="alert"
-              className="border-b border-alert bg-alert/15 px-5 py-2.5 font-mono text-xs font-medium text-alert"
+              className="border-b-2 border-[#EF4444] bg-[#EF4444]/15 px-5 py-2.5 font-mono text-xs font-medium text-[#EF4444]"
             >
               [Notice] {error}
             </div>
           )}
 
           {activeTab === "demo" && (
-            <div className="grid grid-cols-1 border-b border-signal lg:grid-cols-12">
+            <div className="grid grid-cols-1 border-b-2 border-[#FACC15] lg:grid-cols-12">
               {/* STEP 1: WHAT THE CAMERA SEES */}
               <section
                 aria-labelledby="step1-heading"
-                className="flex flex-col border-b border-signal lg:col-span-4 lg:border-b-0 lg:border-r"
+                className="flex flex-col border-b-2 border-[#FACC15] lg:col-span-4 lg:border-b-0 lg:border-r-2"
               >
-                <div className="border-b border-signal bg-surface px-5 py-3">
-                  <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-signal">
+                <div className="border-b-2 border-[#FACC15] bg-[#121215] px-5 py-3">
+                  <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FACC15]">
                     Step 1 of 3
                   </div>
                   <h2
                     id="step1-heading"
-                    className="font-sans text-base font-bold uppercase tracking-tight text-ink"
+                    className="font-sans text-base font-bold uppercase tracking-tight text-[#FAFAFA]"
                   >
                     What the Camera Sees
                   </h2>
@@ -408,15 +408,15 @@ export function App() {
               {/* STEP 2: HOW A11YROUTE DECIDED */}
               <section
                 aria-labelledby="step2-heading"
-                className="flex flex-col border-b border-signal lg:col-span-4 lg:border-b-0 lg:border-r"
+                className="flex flex-col border-b-2 border-[#FACC15] lg:col-span-4 lg:border-b-0 lg:border-r-2"
               >
-                <div className="border-b border-signal bg-surface px-5 py-3">
-                  <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-signal">
+                <div className="border-b-2 border-[#FACC15] bg-[#121215] px-5 py-3">
+                  <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FACC15]">
                     Step 2 of 3
                   </div>
                   <h2
                     id="step2-heading"
-                    className="font-sans text-base font-bold uppercase tracking-tight text-ink"
+                    className="font-sans text-base font-bold uppercase tracking-tight text-[#FAFAFA]"
                   >
                     How A11yRoute Decided
                   </h2>
@@ -435,13 +435,13 @@ export function App() {
                 aria-labelledby="step3-heading"
                 className="flex flex-col lg:col-span-4"
               >
-                <div className="border-b border-signal bg-surface px-5 py-3">
-                  <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-signal">
+                <div className="border-b-2 border-[#FACC15] bg-[#121215] px-5 py-3">
+                  <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#FACC15]">
                     Step 3 of 3
                   </div>
                   <h2
                     id="step3-heading"
-                    className="font-sans text-base font-bold uppercase tracking-tight text-ink"
+                    className="font-sans text-base font-bold uppercase tracking-tight text-[#FAFAFA]"
                   >
                     What the User Hears &amp; Savings
                   </h2>
@@ -470,7 +470,7 @@ export function App() {
           )}
 
           {activeTab === "models_logs" && (
-            <div className="divide-y divide-signal">
+            <div className="divide-y-2 divide-[#FACC15]">
               <ModelRegistryPanel models={models} />
               <HistoryMetricsPanel
                 metrics={metrics}
