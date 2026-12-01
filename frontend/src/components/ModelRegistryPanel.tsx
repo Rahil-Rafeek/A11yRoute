@@ -26,9 +26,14 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
             verification engines registered with the runtime planner.
           </p>
         </div>
-        <span className="border border-[#181816] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#181816]">
-          {models.length} ENGINES EXECUTABLE
-        </span>
+        <div className="flex flex-col items-end gap-1.5">
+          <span className="border border-[#181816] px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#181816]">
+            {models.length} ENGINES EXECUTABLE
+          </span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6860]">
+            EDGE RUNTIME: ONNX CPU · FOOTPRINT: 42.8 MB · JETSON / PI READY
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 divide-y divide-[#181816] md:grid-cols-2 md:divide-x">

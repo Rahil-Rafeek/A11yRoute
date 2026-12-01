@@ -115,74 +115,62 @@ export const BROADSHEET_PRESETS: BroadsheetPreset[] = [
 ];
 
 interface TaskSubmitPanelProps {
+  payload: TaskRequestPayload;
+  onChangePayload: (next: TaskRequestPayload) => void;
   onSubmit: (payload: TaskRequestPayload) => Promise<void>;
   onLoadSample: (sample: SampleImageSpec) => Promise<void>;
-  hasImage: boolean;
+  hasVisualInput: boolean;
+  isWebcamMode: boolean;
   isSubmitting: boolean;
   activeResult: TaskExecutionResponse | null;
 }
 
 const BUDGET_SEGMENTS: Array<{ tier: BudgetTier; label: string; cap: string }> = [
-  { tier: "low", label: "LOW", cap: "250MS" },
-  { tier: "balanced", label: "BALANCED", cap: "800MS" },
-  { tier: "high", label: "HIGH", cap: "2500MS" },
+  { tier: "low", label: "Low Power", cap: "250ms" },
+  { tier: "balanced", label: "Balanced", cap: "800ms" },
+  { tier: "high", label: "High Safety", cap: "2500ms" },
 ];
 
 export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
+  payload,
+  onChangePayload,
   onSubmit,
   onLoadSample,
-  hasImage,
+  hasVisualInput,
+  isWebcamMode,
   isSubmitting,
   activeResult,
 }) => {
   const [activePresetId, setActivePresetId] = useState<string>("obstacle");
-  const [description, setDescription] = useState(
-    BROADSHEET_PRESETS[0].payload.task_description
-  );
-  const [modality, setModality] = useState<Modality>("image");
-  const [environment, setEnvironment] = useState<EnvironmentType>("outdoor");
-  const [budgetTier, setBudgetTier] = useState<BudgetTier>("balanced");
-  const [safetyCritical, setSafetyCritical] = useState(false);
-  const [lowLight, setLowLight] = useState(false);
-  const [motionBlur, setMotionBlur] = useState(false);
-  const [highClutter, setHighClutter] = useState(false);
-  const [customLatency, setCustomLatency] = useState("");
-  const [customCost, setCustomCost] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
+
+  const meta = payload.image_metadata || {
+    low_light: false,
+    motion_blur: false,
+    high_clutter: false,
+  };
 
   const applyPreset = async (preset: BroadsheetPreset) => {
     setActivePresetId(preset.id);
-    const p = preset.payload;
-    setDescription(p.task_description);
-    setModality(p.modality);
-    setEnvironment(p.environment);
-    setBudgetTier(p.budget_tier);
-    setSafetyCritical(p.safety_critical);
-    setLowLight(Boolean(p.image_metadata?.low_light));
-    setMotionBlur(Boolean(p.image_metadata?.motion_blur));
-    setHighClutter(Boolean(p.image_metadata?.high_clutter));
-    setCustomLatency("");
-    setCustomCost("");
-    await onLoadSample(preset.sampleImage);
+    onChangePayload({
+      ...preset.payload,
+      image_metadata: {
+        low_light: Boolean(preset.payload.image_metadata?.low_light),
+        motion_blur: Boolean(preset.payload.image_metadata?.motion_blur),
+        high_clutter: Boolean(preset.payload.image_metadata?.high_clutter),
+      },
+    });
+    if (!isWebcamMode) {
+      await onLoadSample(preset.sampleImage);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const payload: TaskRequestPayload = {
-      task_description: description.trim(),
-      modality,
-      environment,
-      safety_critical: safetyCritical,
-      budget_tier: budgetTier,
-      image_metadata: {
-        low_light: lowLight,
-        motion_blur: motionBlur,
-        high_clutter: highClutter,
-      },
-    };
-    if (customLatency.trim()) payload.max_latency_ms = Number(customLatency);
-    if (customCost.trim()) payload.max_cost_units = Number(customCost);
-    await onSubmit(payload);
+    await onSubmit({
+      ...payload,
+      task_description: payload.task_description.trim(),
+    });
   };
 
   const complexityPct = activeResult
@@ -264,17 +252,19 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
             required
             minLength={3}
             maxLength={2000}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            value={payload.task_description}
+            onChange={(e) =>
+              onChangePayload({ ...payload, task_description: e.target.value })
+            }
             placeholder="Describe what the wearer needs to perceive..."
             className="w-full resize-none border-b border-[#181816] bg-transparent py-2 text-sm text-[#181816] placeholder-[#6B6860] focus:border-b-2 focus:border-[#D9381E] focus:outline-none"
           />
         </div>
 
-        {/* Sharp Architectural Budget Tier Toggle Bar */}
+        {/* Sharp 3-tier Budget Selector */}
         <div>
           <span className="mb-2 block font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
-            COMPUTE BUDGET ENVELOPE
+            COMPUTE BUDGET SELECTOR
           </span>
           <div
             className="grid grid-cols-3 divide-x divide-[#181816] border border-[#181816]"
@@ -282,29 +272,31 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
             aria-label="Compute budget tier"
           >
             {BUDGET_SEGMENTS.map((seg) => {
-              const active = budgetTier === seg.tier;
+              const active = payload.budget_tier === seg.tier;
               return (
                 <button
                   key={seg.tier}
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  onClick={() => setBudgetTier(seg.tier)}
-                  className={`px-2 py-2 text-center font-mono transition ${
+                  onClick={() =>
+                    onChangePayload({ ...payload, budget_tier: seg.tier })
+                  }
+                  className={`px-2 py-2 text-center transition ${
                     active
                       ? "bg-[#181816] text-[#F4F1EA]"
-                      : "bg-transparent text-[#181816] hover:bg-[#181816]/5"
+                      : "bg-transparent text-[#181816] hover:bg-[#EBE7DD]"
                   }`}
                 >
-                  <div className="text-[11px] font-bold tracking-[0.08em]">
+                  <div className="font-sans text-[11px] font-semibold">
                     {seg.label}
                   </div>
                   <div
-                    className={`text-[10px] ${
+                    className={`font-mono text-[10px] uppercase ${
                       active ? "text-[#F4F1EA]/80" : "text-[#6B6860]"
                     }`}
                   >
-                    {seg.cap}
+                    · {seg.cap}
                   </div>
                 </button>
               );
@@ -312,7 +304,7 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
           </div>
         </div>
 
-        {/* Underline Selects for Modality & Environment */}
+        {/* Underline Selects */}
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label
@@ -323,8 +315,13 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
             </label>
             <select
               id="modality"
-              value={modality}
-              onChange={(e) => setModality(e.target.value as Modality)}
+              value={payload.modality}
+              onChange={(e) =>
+                onChangePayload({
+                  ...payload,
+                  modality: e.target.value as Modality,
+                })
+              }
               className="w-full border-b border-[#181816] bg-transparent py-1.5 text-xs font-medium text-[#181816] focus:border-[#D9381E] focus:outline-none"
             >
               <option value="image">Image Frame</option>
@@ -342,8 +339,13 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
             </label>
             <select
               id="environment"
-              value={environment}
-              onChange={(e) => setEnvironment(e.target.value as EnvironmentType)}
+              value={payload.environment}
+              onChange={(e) =>
+                onChangePayload({
+                  ...payload,
+                  environment: e.target.value as EnvironmentType,
+                })
+              }
               className="w-full border-b border-[#181816] bg-transparent py-1.5 text-xs font-medium text-[#181816] focus:border-[#D9381E] focus:outline-none"
             >
               <option value="indoor">Indoor</option>
@@ -360,8 +362,13 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
           <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em] text-[#181816]">
             <input
               type="checkbox"
-              checked={safetyCritical}
-              onChange={(e) => setSafetyCritical(e.target.checked)}
+              checked={payload.safety_critical}
+              onChange={(e) =>
+                onChangePayload({
+                  ...payload,
+                  safety_critical: e.target.checked,
+                })
+              }
               className="h-3.5 w-3.5 accent-[#D9381E]"
             />
             SAFETY-CRITICAL
@@ -377,13 +384,18 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
         </div>
 
         {showAdvanced && (
-          <div className="space-y-3 border-b border-[#181816]/30 pb-4">
+          <div className="space-y-3 border-b border-[#181816]/30 bg-[#EBE7DD] p-3">
             <div className="flex flex-wrap gap-4 font-mono text-[11px] uppercase text-[#181816]">
               <label className="inline-flex items-center gap-1.5">
                 <input
                   type="checkbox"
-                  checked={lowLight}
-                  onChange={(e) => setLowLight(e.target.checked)}
+                  checked={meta.low_light}
+                  onChange={(e) =>
+                    onChangePayload({
+                      ...payload,
+                      image_metadata: { ...meta, low_light: e.target.checked },
+                    })
+                  }
                   className="accent-[#D9381E]"
                 />
                 LOW LIGHT
@@ -391,8 +403,13 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
               <label className="inline-flex items-center gap-1.5">
                 <input
                   type="checkbox"
-                  checked={motionBlur}
-                  onChange={(e) => setMotionBlur(e.target.checked)}
+                  checked={meta.motion_blur}
+                  onChange={(e) =>
+                    onChangePayload({
+                      ...payload,
+                      image_metadata: { ...meta, motion_blur: e.target.checked },
+                    })
+                  }
                   className="accent-[#D9381E]"
                 />
                 MOTION BLUR
@@ -400,8 +417,13 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
               <label className="inline-flex items-center gap-1.5">
                 <input
                   type="checkbox"
-                  checked={highClutter}
-                  onChange={(e) => setHighClutter(e.target.checked)}
+                  checked={meta.high_clutter}
+                  onChange={(e) =>
+                    onChangePayload({
+                      ...payload,
+                      image_metadata: { ...meta, high_clutter: e.target.checked },
+                    })
+                  }
                   className="accent-[#D9381E]"
                 />
                 CLUTTER
@@ -412,8 +434,13 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                 type="number"
                 min={50}
                 max={30000}
-                value={customLatency}
-                onChange={(e) => setCustomLatency(e.target.value)}
+                value={payload.max_latency_ms ?? ""}
+                onChange={(e) =>
+                  onChangePayload({
+                    ...payload,
+                    max_latency_ms: e.target.value ? Number(e.target.value) : undefined,
+                  })
+                }
                 placeholder="MAX MS (OPT)"
                 aria-label="Override max latency ms"
                 className="border-b border-[#181816] bg-transparent py-1 font-mono text-xs text-[#181816] placeholder-[#6B6860] focus:border-[#D9381E] focus:outline-none"
@@ -423,8 +450,13 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                 step="0.5"
                 min={0.5}
                 max={100}
-                value={customCost}
-                onChange={(e) => setCustomCost(e.target.value)}
+                value={payload.max_cost_units ?? ""}
+                onChange={(e) =>
+                  onChangePayload({
+                    ...payload,
+                    max_cost_units: e.target.value ? Number(e.target.value) : undefined,
+                  })
+                }
                 placeholder="MAX COST U (OPT)"
                 aria-label="Override max cost units"
                 className="border-b border-[#181816] bg-transparent py-1 font-mono text-xs text-[#181816] placeholder-[#6B6860] focus:border-[#D9381E] focus:outline-none"
@@ -435,14 +467,16 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
 
         <button
           type="submit"
-          disabled={isSubmitting || description.trim().length < 3}
+          disabled={isSubmitting || payload.task_description.trim().length < 3}
           className="w-full border border-[#181816] bg-[#181816] px-4 py-3 font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#F4F1EA] transition hover:border-[#D9381E] hover:bg-[#D9381E] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSubmitting
             ? "EXECUTING ADAPTIVE PIPELINE..."
-            : hasImage
-              ? "EXECUTE REAL INFERENCE →"
-              : "ROUTE TASK PATHWAY →"}
+            : isWebcamMode
+              ? "SNAP & ROUTE LIVE FRAME →"
+              : hasVisualInput
+                ? "EXECUTE REAL INFERENCE →"
+                : "ROUTE TASK PATHWAY →"}
         </button>
       </form>
 

@@ -176,7 +176,7 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
                       key={item.task_id}
                       onClick={() => onSelectHistory(item)}
                       className={`cursor-pointer transition ${
-                        isSelected ? "bg-[#EFECE6]" : "hover:bg-[#181816]/5"
+                        isSelected ? "bg-[#EBE7DD]" : "hover:bg-[#181816]/5"
                       }`}
                     >
                       <td className="max-w-xs py-3 pr-4">

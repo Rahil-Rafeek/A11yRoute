@@ -1,8 +1,11 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, API_BASE_URL } from "./api/client";
 import { A11yLogo } from "./components/A11yLogo";
 import { BenchmarkLabPanel } from "./components/BenchmarkLabPanel";
-import { BroadsheetLeadSpread } from "./components/BroadsheetLeadSpread";
+import {
+  BroadsheetLeadSpread,
+  type PlateMode,
+} from "./components/BroadsheetLeadSpread";
 import { HistoryMetricsPanel } from "./components/HistoryMetricsPanel";
 import { ModelRegistryPanel } from "./components/ModelRegistryPanel";
 import { RoutingLedgerPanel } from "./components/RoutingLedgerPanel";
@@ -41,9 +44,17 @@ export function App() {
   const [currentResult, setCurrentResult] = useState<TaskExecutionResponse | null>(null);
   const [benchmarkReport, setBenchmarkReport] = useState<BenchmarkRunReport | null>(null);
 
+  const [taskPayload, setTaskPayload] = useState<TaskRequestPayload>(
+    BROADSHEET_PRESETS[0].payload
+  );
+  const taskPayloadRef = useRef<TaskRequestPayload>(taskPayload);
+  taskPayloadRef.current = taskPayload;
+
+  const [plateMode, setPlateMode] = useState<PlateMode>("static");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
+  const manualSnapRef = useRef<(() => void) | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRunningBenchmark, setIsRunningBenchmark] = useState(false);
@@ -111,7 +122,6 @@ export function App() {
     [handleSelectImage]
   );
 
-  // Preload initial sample specimen cleanly on mount
   useEffect(() => {
     if (!imageFile) {
       handleLoadSample(BROADSHEET_PRESETS[0].sampleImage);
@@ -155,38 +165,60 @@ export function App() {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  const handleRouteTask = async (payload: TaskRequestPayload) => {
-    try {
-      setIsSubmitting(true);
-      setError(null);
-      const result = imageFile
-        ? await api.routeTaskWithImage(payload, imageFile)
-        : await api.routeTask(payload);
-      setCurrentResult(result);
+  const executeRouteRequest = useCallback(
+    async (payload: TaskRequestPayload, fileToSend: File | null) => {
+      try {
+        setIsSubmitting(true);
+        setError(null);
+        const result = fileToSend
+          ? await api.routeTaskWithImage(payload, fileToSend)
+          : await api.routeTask(payload);
+        setCurrentResult(result);
 
-      const escalationNote = result.plan.escalated_at_runtime
-        ? "Runtime contextual escalation triggered."
-        : result.plan.escalation_blocked_by_budget
-          ? "Runtime escalation blocked by strict budget."
-          : "Completed on adaptive fast pathway.";
-      setLiveAnnouncement(
-        `Routed to ${result.plan.pathway_name} in ${result.actual_total_latency_ms.toFixed(1)} milliseconds. ${escalationNote} ${result.assistive_response || ""}`
-      );
+        const escalationNote = result.plan.escalated_at_runtime
+          ? "Runtime contextual escalation triggered."
+          : result.plan.escalation_blocked_by_budget
+            ? "Runtime escalation blocked by strict budget."
+            : "Completed on adaptive fast pathway.";
+        setLiveAnnouncement(
+          `Routed to ${result.plan.pathway_name} in ${result.actual_total_latency_ms.toFixed(1)} milliseconds. ${escalationNote} ${result.assistive_response || ""}`
+        );
 
-      const [h, hist, met] = await Promise.all([
-        api.getHealth(),
-        api.getHistory(25),
-        api.getMetrics(),
-      ]);
-      setHealth(h);
-      setHistory(hist);
-      setMetrics(met);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to execute task.");
-    } finally {
-      setIsSubmitting(false);
+        const [h, hist, met] = await Promise.all([
+          api.getHealth(),
+          api.getHistory(25),
+          api.getMetrics(),
+        ]);
+        setHealth(h);
+        setHistory(hist);
+        setMetrics(met);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to execute task.");
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    []
+  );
+
+  const handleSubmitForm = async (payload: TaskRequestPayload) => {
+    if (plateMode === "webcam" && manualSnapRef.current) {
+      manualSnapRef.current();
+      return;
     }
+    await executeRouteRequest(payload, imageFile);
   };
+
+  const handleCaptureWebcamFrame = useCallback(
+    async (webcamFile: File) => {
+      await executeRouteRequest(taskPayloadRef.current, webcamFile);
+    },
+    [executeRouteRequest]
+  );
+
+  const registerManualSnap = useCallback((snapFn: (() => void) | null) => {
+    manualSnapRef.current = snapFn;
+  }, []);
 
   const handleRunBenchmark = async () => {
     try {
@@ -228,12 +260,14 @@ export function App() {
       <div className="mx-auto min-h-screen max-w-[1440px] border-x border-[#181816]">
         {/* Newspaper Masthead Header */}
         <header className="border-b-2 border-[#181816]">
-          {/* Top Monospace Telemetry Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#181816] px-6 py-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860] sm:px-8">
-            <span>ADAPTIVE MULTIMODAL INTELLIGENCE RUNTIME · V{health?.version || "0.3.0"}</span>
+          {/* Top Monospace Telemetry & Edge Footprint Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#181816] bg-[#EBE7DD] px-6 py-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860] sm:px-8">
+            <span>
+              EDGE RUNTIME: ONNX CPU · FOOTPRINT: 42.8 MB · JETSON / PI READY
+            </span>
             <div className="flex flex-wrap items-center gap-4">
               <span className="text-[#181816]">
-                STATUS: {health ? "LIVE" : "OFFLINE"} ·{" "}
+                API: {health ? "LIVE" : "OFFLINE"} ·{" "}
                 {currentResult
                   ? `${currentResult.actual_total_latency_ms.toFixed(0)}MS`
                   : "0MS"}{" "}
@@ -269,6 +303,9 @@ export function App() {
                 <h1 className="font-serif text-4xl leading-none tracking-[-0.03em] text-[#181816] sm:text-5xl">
                   A11yRoute
                 </h1>
+                <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[#6B6860]">
+                  ADAPTIVE MULTIMODAL INTELLIGENCE RUNTIME · V{health?.version || "0.3.0"}
+                </p>
               </div>
             </div>
 
@@ -280,10 +317,10 @@ export function App() {
             >
               {(
                 [
-                  { id: "broadsheet", label: "01 / BROADSHEET" },
-                  { id: "benchmark", label: "02 / BENCHMARK" },
-                  { id: "registry", label: "03 / REGISTRY" },
-                  { id: "logs", label: "04 / LEDGER" },
+                  { id: "broadsheet", label: "Studio" },
+                  { id: "benchmark", label: "Benchmark Lab" },
+                  { id: "registry", label: "Model Registry" },
+                  { id: "logs", label: "Execution Logs" },
                 ] as const
               ).map((tab, idx) => {
                 const selected = activeTab === tab.id;
@@ -315,7 +352,7 @@ export function App() {
           {error && (
             <div
               role="alert"
-              className="border-b border-[#D9381E] bg-[#D9381E]/10 px-6 py-3 font-mono text-xs text-[#D9381E] sm:px-8"
+              className="border-b border-[#D9381E] bg-[#EBE7DD] px-6 py-3 font-mono text-xs text-[#D9381E] sm:px-8"
             >
               [RUNTIME ERROR] {error}
             </div>
@@ -326,24 +363,32 @@ export function App() {
               {/* Top Asymmetric 7/5 Hero Lead Spread */}
               <BroadsheetLeadSpread
                 result={currentResult}
+                metrics={metrics}
                 isSubmitting={isSubmitting}
                 previewUrl={previewUrl}
                 imageFile={imageFile}
                 imageError={imageError}
+                plateMode={plateMode}
+                onChangePlateMode={setPlateMode}
                 onSelectFile={handleSelectImage}
+                onCaptureWebcamFrame={handleCaptureWebcamFrame}
+                registerManualSnap={registerManualSnap}
                 onSpeechStateChange={setIsSpeaking}
               />
 
               {/* Full-Width Double Rule */}
               <div className="h-1.5 border-t-2 border-b border-[#181816]" />
 
-              {/* Bottom Asymmetric 4/8 Control & Routing Ledger */}
+              {/* Bottom Asymmetric 4/8 Interactive Ledger & Routing Timetable */}
               <div className="grid grid-cols-1 divide-y divide-[#181816] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
                 <div className="lg:col-span-4">
                   <TaskSubmitPanel
-                    onSubmit={handleRouteTask}
+                    payload={taskPayload}
+                    onChangePayload={setTaskPayload}
+                    onSubmit={handleSubmitForm}
                     onLoadSample={handleLoadSample}
-                    hasImage={Boolean(imageFile)}
+                    hasVisualInput={Boolean(imageFile) || plateMode === "webcam"}
+                    isWebcamMode={plateMode === "webcam"}
                     isSubmitting={isSubmitting}
                     activeResult={currentResult}
                   />

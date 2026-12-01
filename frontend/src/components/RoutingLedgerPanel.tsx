@@ -207,7 +207,7 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
                   </tr>
 
                   {isExpanded && (
-                    <tr className="bg-[#EFECE6]">
+                    <tr className="bg-[#EBE7DD]">
                       <td colSpan={6} className="p-4">
                         <div className="space-y-2 text-xs">
                           {isPruned ? (
@@ -347,3 +347,4 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
     </section>
   );
 };
+
