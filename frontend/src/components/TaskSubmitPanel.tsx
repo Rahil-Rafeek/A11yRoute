@@ -31,7 +31,7 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
       mimeType: "image/jpeg",
     },
     payload: {
-      task_description: "Detect any street hazard, stop sign, bus, or obstacle ahead",
+      task_description: "Detect any bus, vehicle, or pedestrian obstacle ahead",
       modality: "image",
       environment: "outdoor",
       safety_critical: false,
@@ -104,7 +104,7 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
     },
     payload: {
       task_description:
-        "Explain hazards and obstacles ahead in this crowded dark street crossing",
+        "Explain if this crowded rainy crosswalk is safe and read any crossing signs",
       modality: "video_frame",
       environment: "street_crossing",
       safety_critical: true,

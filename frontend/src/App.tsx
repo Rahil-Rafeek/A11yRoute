@@ -64,13 +64,15 @@ export function App() {
   taskPayloadRef.current = taskPayload;
 
   const [plateMode, setPlateMode] = useState<PlateMode>("static");
+  const [webcamPaused, setWebcamPaused] = useState(false);
   const [webcamPhase, setWebcamPhase] = useState<WebcamLoopPhase>("idle");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const manualSnapRef = useRef<(() => void) | null>(null);
-  const lastSpokenObjectRef = useRef<{ key: string; atMs: number }>({
-    key: "",
+  const activeRequestTokenRef = useRef(0);
+  const lastSpokenSentenceRef = useRef<{ text: string; atMs: number }>({
+    text: "",
     atMs: 0,
   });
 
@@ -86,7 +88,6 @@ export function App() {
   const speakText = useCallback(
     (text: string, warnings: string[] = []) => {
       if (!speechSupported || !text) return;
-      window.speechSynthesis.cancel();
       const spokenText =
         warnings.length > 0 ? `${text} ${warnings[0]}` : text;
       const utterance = new SpeechSynthesisUtterance(spokenText);
@@ -230,9 +231,7 @@ export function App() {
       setModels(m);
       setHistory(hist);
       setMetrics(met);
-      if (hist.length > 0 && !currentResult) {
-        setCurrentResult(hist[0]);
-      }
+      setCurrentResult((prev) => prev ?? (hist.length > 0 ? hist[0] : null));
 
       try {
         const latestBench = await api.getLatestBenchmark();
@@ -247,7 +246,7 @@ export function App() {
           : "Failed to connect to A11yRoute backend."
       );
     }
-  }, [currentResult]);
+  }, []);
 
   useEffect(() => {
     void loadDashboardData();
@@ -255,19 +254,20 @@ export function App() {
 
   const executeRouteRequest = useCallback(
     async (payload: TaskRequestPayload, fileToSend: File | null) => {
+      const reqToken = ++activeRequestTokenRef.current;
       try {
         setIsSubmitting(true);
         setError(null);
         const result = fileToSend
           ? await api.routeTaskWithImage(payload, fileToSend)
           : await api.routeTask(payload);
+        if (activeRequestTokenRef.current !== reqToken) return;
         setCurrentResult(result);
 
         if (autoSpeakRef.current) {
-          speakText(
-            formatHumanSpokenGuidance(result),
-            result.safety_warnings || []
-          );
+          const guidance = formatHumanSpokenGuidance(result);
+          lastSpokenSentenceRef.current = { text: guidance, atMs: Date.now() };
+          speakText(guidance, result.safety_warnings || []);
         }
 
         const escalationNote = result.plan.escalated_at_runtime
@@ -286,9 +286,13 @@ export function App() {
         setHistory(hist);
         setMetrics(met);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to analyze scene.");
+        if (activeRequestTokenRef.current === reqToken) {
+          setError(err instanceof Error ? err.message : "Failed to analyze scene.");
+        }
       } finally {
-        setIsSubmitting(false);
+        if (activeRequestTokenRef.current === reqToken) {
+          setIsSubmitting(false);
+        }
       }
     },
     [speakText]
@@ -302,9 +306,50 @@ export function App() {
     await executeRouteRequest(payload, imageFile);
   };
 
+  const handleChangePlateMode = useCallback((mode: PlateMode) => {
+    activeRequestTokenRef.current += 1;
+    setPlateMode(mode);
+    if (mode === "webcam") {
+      setWebcamPaused(false);
+      setWebcamPhase("idle");
+    } else {
+      setWebcamPaused(true);
+      setWebcamPhase("idle");
+    }
+  }, []);
+
+  const handleToggleWebcamPause = useCallback(() => {
+    setWebcamPaused((prev) => {
+      const nextPaused = !prev;
+      if (nextPaused) {
+        activeRequestTokenRef.current += 1;
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+        }
+        setIsSpeaking(false);
+        setWebcamPhase("paused");
+      } else {
+        setWebcamPhase("idle");
+      }
+      return nextPaused;
+    });
+  }, []);
+
+  const handleCooldownStateChange = useCallback((inCooldown: boolean) => {
+    setWebcamPhase((prev) => {
+      if (inCooldown) return "cooldown";
+      return prev === "cooldown" ? "idle" : prev;
+    });
+  }, []);
+
   const handleRunScenario = useCallback(
     async (scenario: JudgeTestScenario) => {
+      // Switch to static image mode and halt any live webcam loop before running scenario
       setActiveScenarioId(scenario.id);
+      setWebcamPaused(true);
+      setPlateMode("static");
+      setWebcamPhase("idle");
+
       const nextPayload: TaskRequestPayload = {
         ...scenario.payload,
         image_metadata: {
@@ -314,7 +359,6 @@ export function App() {
         },
       };
       setTaskPayload(nextPayload);
-      setPlateMode("static");
 
       const loadedFile = await fetchSampleFile(scenario.sampleImage);
       await executeRouteRequest(nextPayload, loadedFile);
@@ -323,7 +367,8 @@ export function App() {
   );
 
   const handleCaptureWebcamFrame = useCallback(
-    async (webcamFile: File) => {
+    async (webcamFile: File, isCycleStillValid: () => boolean) => {
+      const reqToken = ++activeRequestTokenRef.current;
       try {
         setWebcamPhase("scanning");
         setIsSubmitting(true);
@@ -332,28 +377,12 @@ export function App() {
           taskPayloadRef.current,
           webcamFile
         );
-        setCurrentResult(result);
 
-        const topObjKey =
-          result.vision_output?.detections?.[0]?.label?.toLowerCase() ||
-          (result.ocr_output?.full_text
-            ? `ocr:${result.ocr_output.full_text.slice(0, 24)}`
-            : "none");
-
-        const now = Date.now();
-        const isDuplicateWithin6s =
-          topObjKey !== "none" &&
-          topObjKey === lastSpokenObjectRef.current.key &&
-          now - lastSpokenObjectRef.current.atMs < 6000;
-
-        if (autoSpeakRef.current && !isDuplicateWithin6s) {
-          lastSpokenObjectRef.current = { key: topObjKey, atMs: now };
-          setWebcamPhase("speaking");
-          await speakTextAsync(
-            formatHumanSpokenGuidance(result),
-            result.safety_warnings || []
-          );
+        // Guard: do not overwrite UI or speak if paused/cancelled or user ran a scenario mid-flight
+        if (!isCycleStillValid() || activeRequestTokenRef.current !== reqToken) {
+          return;
         }
+        setCurrentResult(result);
 
         const [hist, met] = await Promise.all([
           api.getHistory(25),
@@ -361,11 +390,30 @@ export function App() {
         ]);
         setHistory(hist);
         setMetrics(met);
+
+        const spokenGuidance = formatHumanSpokenGuidance(result).trim();
+        const now = Date.now();
+        const textChanged = spokenGuidance !== lastSpokenSentenceRef.current.text;
+        const eightSecsPassed = now - lastSpokenSentenceRef.current.atMs > 8000;
+
+        if (
+          autoSpeakRef.current &&
+          spokenGuidance.length > 0 &&
+          (textChanged || eightSecsPassed)
+        ) {
+          lastSpokenSentenceRef.current = { text: spokenGuidance, atMs: now };
+          setWebcamPhase("speaking");
+          await speakTextAsync(spokenGuidance, result.safety_warnings || []);
+        }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to analyze frame.");
+        if (isCycleStillValid() && activeRequestTokenRef.current === reqToken) {
+          setError(err instanceof Error ? err.message : "Failed to analyze frame.");
+        }
       } finally {
-        setIsSubmitting(false);
-        setWebcamPhase("idle");
+        if (activeRequestTokenRef.current === reqToken) {
+          setIsSubmitting(false);
+          setWebcamPhase("idle");
+        }
       }
     },
     [speakTextAsync]
@@ -539,16 +587,13 @@ export function App() {
                     imageFile={imageFile}
                     imageError={imageError}
                     plateMode={plateMode}
+                    isPaused={webcamPaused}
                     webcamPhase={webcamPhase}
-                    onChangePlateMode={(mode) => {
-                      setPlateMode(mode);
-                      if (mode === "static") setWebcamPhase("idle");
-                    }}
+                    onChangePlateMode={handleChangePlateMode}
+                    onTogglePaused={handleToggleWebcamPause}
                     onSelectFile={handleSelectImage}
                     onCaptureWebcamFrame={handleCaptureWebcamFrame}
-                    onCooldownStateChange={(inCooldown) => {
-                      if (inCooldown) setWebcamPhase("cooldown");
-                    }}
+                    onCooldownStateChange={handleCooldownStateChange}
                     registerManualSnap={registerManualSnap}
                   />
 
@@ -625,7 +670,7 @@ export function App() {
                 canSpeak={Boolean(speechSupported && humanGuidance)}
                 onRunScenario={handleRunScenario}
                 onToggleWebcam={() =>
-                  setPlateMode((m) => (m === "webcam" ? "static" : "webcam"))
+                  handleChangePlateMode(plateMode === "webcam" ? "static" : "webcam")
                 }
                 onToggleSpeak={handleToggleSpeech}
               />

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { TaskExecutionResponse } from "../types/a11yroute";
 
 interface ArchitecturePipelineBarProps {
@@ -32,28 +32,33 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
 }) => {
   const [selectedStageId, setSelectedStageId] = useState<StageId | null>(null);
   const [litCount, setLitCount] = useState<number>(result ? 6 : 0);
+  const lastAnimatedIdRef = useRef<string | null>(null);
 
-  // Animate sequentially step 1 -> step 6 over ~1.2s whenever execution starts or finishes
+  // Animate step 1 -> step 6 cleanly ONCE per newly completed result.task_id (~1.0s),
+  // then lock nodes in their steady final state without looping or sparkling.
   useEffect(() => {
-    if (isSubmitting) {
-      setLitCount(1);
-      const timers = [1, 2, 3, 4, 5].map((step) =>
-        window.setTimeout(() => setLitCount(step + 1), step * 200)
-      );
-      return () => timers.forEach((t) => window.clearTimeout(t));
-    }
-
-    if (!result?.task_id) {
-      setLitCount(0);
+    const taskId = result?.task_id ?? null;
+    if (!taskId) {
+      if (isSubmitting) {
+        setLitCount(1);
+      } else {
+        setLitCount(0);
+      }
       return;
     }
 
+    if (lastAnimatedIdRef.current === taskId) {
+      setLitCount(6);
+      return;
+    }
+
+    lastAnimatedIdRef.current = taskId;
     setLitCount(1);
     const timers = [1, 2, 3, 4, 5].map((step) =>
-      window.setTimeout(() => setLitCount(step + 1), step * 200)
+      window.setTimeout(() => setLitCount(step + 1), step * 180)
     );
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [isSubmitting, result?.task_id]);
+  }, [result?.task_id, isSubmitting]);
 
   const escalated = Boolean(result?.plan.escalated_at_runtime);
   const blocked = Boolean(result?.plan.escalation_blocked_by_budget);
@@ -267,7 +272,7 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
 
     switch (step.state) {
       case "active":
-        return `${baseHover} ${selectedRing} border-emerald-400/70 bg-emerald-500/20 text-emerald-300 animate-node-glow`;
+        return `${baseHover} ${selectedRing} border-emerald-400/70 bg-emerald-500/20 text-emerald-300`;
       case "emerald":
         return `${baseHover} ${selectedRing} border-emerald-500/45 bg-emerald-500/10 text-emerald-300`;
       case "amber":
@@ -301,15 +306,15 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
           </span>
         </div>
         <span className="font-mono text-[11px] text-emerald-400">
-          {isSubmitting
-            ? "Tracing live steps (1 → 6)..."
+          {litCount > 0 && litCount < 6
+            ? `Highlighting stage ${litCount}/6...`
             : result
               ? `Pathway: ${result.plan.pathway_name}`
               : "Ready · Tap a node or scenario"}
         </span>
       </div>
 
-      {/* Horizontal 6-Node Flowchart with Animated SVG Connectors */}
+      {/* Horizontal 6-Node Flowchart with Steady Final SVG Connectors */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:flex lg:items-center lg:gap-1">
         {steps.map((step, idx) => (
           <React.Fragment key={step.id}>
@@ -356,10 +361,7 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
                     y2="8"
                     stroke={connectorStroke(step, idx)}
                     strokeWidth="2"
-                    strokeDasharray={idx + 1 < litCount ? "4 3" : "none"}
-                    className={
-                      idx + 1 < litCount ? "transition-all duration-300 animate-pulse" : ""
-                    }
+                    className="transition-colors duration-300"
                   />
                   <path
                     d="M17 3.5L22 8L17 12.5"
