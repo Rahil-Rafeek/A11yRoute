@@ -13,6 +13,8 @@ export type BudgetStatus =
   | "over_budget_warning";
 
 export interface ImageMetadata {
+  width?: number;
+  height?: number;
   low_light: boolean;
   motion_blur: boolean;
   high_clutter: boolean;
@@ -107,12 +109,45 @@ export interface ExecutionPlan {
   decision_rationale: string[];
 }
 
+export interface DetectedObject {
+  label: string;
+  confidence: number;
+  bbox: number[];
+}
+
+export interface VisionOutput {
+  detections: DetectedObject[];
+  object_count: number;
+  inference_ms: number;
+  model_load_ms?: number | null;
+  device: string;
+  image_width?: number | null;
+  image_height?: number | null;
+}
+
+export interface OcrLine {
+  text: string;
+  confidence: number;
+  bbox: number[];
+}
+
+export interface OcrOutput {
+  lines: OcrLine[];
+  line_count: number;
+  full_text: string;
+  avg_confidence?: number | null;
+  inference_ms: number;
+  model_load_ms?: number | null;
+  engine: string;
+}
+
 export interface StageExecutionResult {
   component_id: string;
   component_name: string;
   status: string;
   detail: string;
   measured_ms: number;
+  output?: Record<string, unknown> | null;
 }
 
 export interface VerificationReport {
@@ -136,6 +171,13 @@ export interface TaskExecutionResponse {
   execution_stages: StageExecutionResult[];
   verification: VerificationReport;
   orchestration_latency_ms: number;
+  actual_total_latency_ms: number;
+  has_image: boolean;
+  image_filename?: string | null;
+  image_width?: number | null;
+  image_height?: number | null;
+  vision_output?: VisionOutput | null;
+  ocr_output?: OcrOutput | null;
 }
 
 export interface HealthResponse {
@@ -151,10 +193,11 @@ export interface HealthResponse {
 export interface SystemMetrics {
   total_tasks_routed: number;
   avg_orchestration_latency_ms: number;
+  avg_actual_latency_ms: number;
   avg_estimated_latency_savings_pct: number;
   avg_estimated_cost_savings_pct: number;
+  total_images_processed: number;
   pathway_distribution: Record<string, number>;
   category_distribution: Record<string, number>;
   risk_distribution: Record<string, number>;
 }
-

@@ -22,7 +22,7 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
               Model &amp; Component Registry
             </h2>
             <p className="text-xs text-slate-400">
-              Clearly distinguishes Day 1 executable stages from configured Day 2–3 ML targets.
+              Distinguishes executable Day 2 local models (YOLOv8n, PP-OCR ONNX) from Day 3 VLM escalation.
             </p>
           </div>
         </div>

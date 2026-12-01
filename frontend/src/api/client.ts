@@ -9,6 +9,24 @@ import type {
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") || "http://127.0.0.1:8000";
 
+async function parseErrorResponse(response: Response): Promise<never> {
+  let message = `Request failed (${response.status})`;
+  try {
+    const errBody = await response.json();
+    if (errBody?.message) {
+      message = errBody.message;
+    } else if (errBody?.detail) {
+      message =
+        typeof errBody.detail === "string"
+          ? errBody.detail
+          : JSON.stringify(errBody.detail);
+    }
+  } catch {
+    // Ignore JSON parse errors on error payloads
+  }
+  throw new Error(message);
+}
+
 async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     headers: {
@@ -19,18 +37,7 @@ async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-    try {
-      const errBody = await response.json();
-      if (errBody?.message) {
-        message = errBody.message;
-      } else if (errBody?.detail) {
-        message = typeof errBody.detail === "string" ? errBody.detail : JSON.stringify(errBody.detail);
-      }
-    } catch {
-      // Ignore JSON parse errors on error payloads
-    }
-    throw new Error(message);
+    await parseErrorResponse(response);
   }
 
   return (await response.json()) as T;
@@ -47,7 +54,40 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  routeTaskWithImage: async (
+    payload: TaskRequestPayload,
+    imageFile: File | null
+  ): Promise<TaskExecutionResponse> => {
+    const formData = new FormData();
+    formData.append("task_description", payload.task_description);
+    formData.append("modality", payload.modality);
+    formData.append("environment", payload.environment);
+    formData.append("safety_critical", String(payload.safety_critical));
+    formData.append("budget_tier", payload.budget_tier);
+    if (payload.max_latency_ms !== undefined) {
+      formData.append("max_latency_ms", String(payload.max_latency_ms));
+    }
+    if (payload.max_cost_units !== undefined) {
+      formData.append("max_cost_units", String(payload.max_cost_units));
+    }
+    if (payload.image_metadata) {
+      formData.append("low_light", String(payload.image_metadata.low_light));
+      formData.append("motion_blur", String(payload.image_metadata.motion_blur));
+      formData.append("high_clutter", String(payload.image_metadata.high_clutter));
+    }
+    if (imageFile) {
+      formData.append("image", imageFile);
+    }
+
+    const response = await fetch(`${API_BASE_URL}/api/v1/tasks/route-with-image`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!response.ok) {
+      await parseErrorResponse(response);
+    }
+    return (await response.json()) as TaskExecutionResponse;
+  },
 };
 
 export { API_BASE_URL };
-

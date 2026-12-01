@@ -52,11 +52,16 @@ export function App() {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  const handleRouteTask = async (payload: TaskRequestPayload) => {
+  const handleRouteTask = async (
+    payload: TaskRequestPayload,
+    imageFile: File | null
+  ) => {
     try {
       setIsSubmitting(true);
       setError(null);
-      const result = await api.routeTask(payload);
+      const result = imageFile
+        ? await api.routeTaskWithImage(payload, imageFile)
+        : await api.routeTask(payload);
       setCurrentResult(result);
       const [h, hist, met] = await Promise.all([
         api.getHealth(),
@@ -94,7 +99,7 @@ export function App() {
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Adaptive AI Inference Orchestrator for Assistive Technology · Day 1 Core
+                Adaptive AI Inference Orchestrator for Assistive Technology · Day 2 Vision, OCR &amp; SQLite
               </p>
             </div>
           </div>
