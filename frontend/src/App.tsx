@@ -42,10 +42,11 @@ export function App() {
   const [activeSection, setActiveSection] = useState<AppSection>("overview");
   const [activeScenarioId, setActiveScenarioId] = useState<string>("street_crosswalk");
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const autoSpeakRef = useRef(autoSpeak);
+  autoSpeakRef.current = autoSpeak;
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>("");
 
-  const lastSpokenTaskIdRef = useRef<string | null>(null);
   const speechSupported =
     typeof window !== "undefined" && "speechSynthesis" in window;
 
@@ -98,21 +99,20 @@ export function App() {
     };
   }, [speechSupported]);
 
+  const handleChangeAutoSpeak = useCallback(
+    (next: boolean) => {
+      setAutoSpeak(next);
+      if (!next && speechSupported) {
+        window.speechSynthesis.cancel();
+        setIsSpeaking(false);
+      }
+    },
+    [speechSupported]
+  );
+
   const humanGuidance = currentResult
     ? formatHumanSpokenGuidance(currentResult)
     : null;
-
-  useEffect(() => {
-    if (
-      autoSpeak &&
-      currentResult?.task_id &&
-      currentResult.task_id !== lastSpokenTaskIdRef.current &&
-      humanGuidance
-    ) {
-      lastSpokenTaskIdRef.current = currentResult.task_id;
-      speakText(humanGuidance, currentResult.safety_warnings || []);
-    }
-  }, [autoSpeak, currentResult, humanGuidance, speakText]);
 
   const handleToggleSpeech = useCallback(() => {
     if (!speechSupported || !humanGuidance) return;
@@ -230,6 +230,13 @@ export function App() {
           : await api.routeTask(payload);
         setCurrentResult(result);
 
+        if (autoSpeakRef.current) {
+          speakText(
+            formatHumanSpokenGuidance(result),
+            result.safety_warnings || []
+          );
+        }
+
         const escalationNote = result.plan.escalated_at_runtime
           ? "Escalated to Cloud VLM due to low confidence."
           : result.plan.escalation_blocked_by_budget
@@ -251,7 +258,7 @@ export function App() {
         setIsSubmitting(false);
       }
     },
-    []
+    [speakText]
   );
 
   const handleSubmitForm = async (payload: TaskRequestPayload) => {
@@ -467,7 +474,7 @@ export function App() {
                     payload={taskPayload}
                     activeScenarioId={activeScenarioId}
                     voicePriority={autoSpeak}
-                    onToggleVoicePriority={() => setAutoSpeak((prev) => !prev)}
+                    onToggleVoicePriority={() => handleChangeAutoSpeak(!autoSpeak)}
                     onChangePayload={setTaskPayload}
                     onSubmit={handleSubmitForm}
                     onRunScenario={handleRunScenario}
@@ -504,7 +511,7 @@ export function App() {
                     isSpeaking={isSpeaking}
                     autoSpeak={autoSpeak}
                     speechSupported={speechSupported}
-                    onChangeAutoSpeak={setAutoSpeak}
+                    onChangeAutoSpeak={handleChangeAutoSpeak}
                     onToggleSpeak={handleToggleSpeech}
                   />
                 </div>

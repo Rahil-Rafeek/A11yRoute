@@ -98,9 +98,9 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
     title: "05 · Crowded / Unclear Scene",
     subtitle: "Full multimodal reasoning & verification",
     sampleImage: {
-      url: "/samples/blurry_dark_frame.png",
-      filename: "blurry_dark_frame.png",
-      mimeType: "image/png",
+      url: "/samples/crowded_rain_scene.jpg",
+      filename: "crowded_rain_scene.jpg",
+      mimeType: "image/jpeg",
     },
     payload: {
       task_description:

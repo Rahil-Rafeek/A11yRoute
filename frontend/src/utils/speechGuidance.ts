@@ -108,3 +108,4 @@ export function formatHumanSpokenGuidance(result: TaskExecutionResponse): string
 
   return result.assistive_response || "Scene analyzed. Proceed carefully.";
 }
+

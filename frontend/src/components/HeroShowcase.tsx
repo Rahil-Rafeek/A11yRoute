@@ -71,15 +71,15 @@ const HERO_SCENES: HeroSceneSpec[] = [
   {
     id: "crowded_unclear",
     tag: "05 · Crowded / Unclear Scene",
-    title: "Full Multimodal Reasoning & Verification",
+    title: "Low-Visibility Cloud VLM Escalation",
     caption:
-      "Complex high-risk scenes activate local perception + Cloud VLM + Safety Policy Verifier to guarantee reliable guidance.",
-    imageUrl: "/samples/blurry_dark_frame.png",
-    badgeText: "High Complexity → Full Multimodal Safety Cascade",
+      "Heavy night rain, headlight glare, and overlapping silhouettes cause low local confidence—auto-escalating to Cloud VLM.",
+    imageUrl: "/samples/crowded_rain_scene.jpg",
+    badgeText: "Rain Glare & Ambiguity → Auto-Escalated to Cloud VLM",
     badgeTone: "coral",
     hudOverlay: "crowded",
-    latencyLabel: "Safety Verified",
-    savingsLabel: "Full Audit",
+    latencyLabel: "Low Conf (41%)",
+    savingsLabel: "Safety Verified",
   },
 ];
 
@@ -384,25 +384,49 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                   aria-hidden="true"
                 >
                   <rect
-                    x="48"
-                    y="44"
-                    width="544"
-                    height="312"
-                    rx="10"
-                    fill="rgba(244, 63, 94, 0.10)"
-                    stroke="#F43F5E"
+                    x="208"
+                    y="152"
+                    width="75"
+                    height="155"
+                    rx="6"
+                    fill="rgba(245, 158, 11, 0.12)"
+                    stroke="#F59E0B"
                     strokeWidth="2.5"
+                    strokeDasharray="6 4"
                   />
-                  <rect x="68" y="64" width="285" height="26" rx="6" fill="#F43F5E" />
+                  <rect x="208" y="128" width="122" height="22" rx="4" fill="#F59E0B" />
                   <text
-                    x="80"
-                    y="81"
-                    fill="#FFFFFF"
-                    fontSize="11.5"
+                    x="216"
+                    y="143"
+                    fill="#08090D"
+                    fontSize="10.5"
                     fontWeight="700"
                     fontFamily="Geist Mono, monospace"
                   >
-                    FULL SAFETY CASCADE + VERIFIER
+                    PEDESTRIAN 41% (?)
+                  </text>
+
+                  <rect
+                    x="492"
+                    y="168"
+                    width="102"
+                    height="56"
+                    rx="6"
+                    fill="rgba(244, 63, 94, 0.14)"
+                    stroke="#F43F5E"
+                    strokeWidth="2.5"
+                    strokeDasharray="6 4"
+                  />
+                  <rect x="462" y="144" width="132" height="22" rx="4" fill="#F43F5E" />
+                  <text
+                    x="470"
+                    y="159"
+                    fill="#FFFFFF"
+                    fontSize="10.5"
+                    fontWeight="700"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    GLARE · VEHICLE 38%
                   </text>
                 </svg>
               )}
