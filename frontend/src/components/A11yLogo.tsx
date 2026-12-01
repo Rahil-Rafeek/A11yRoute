@@ -13,34 +13,33 @@ export const A11yLogo: React.FC<A11yLogoProps> = ({ className = "h-9 w-9" }) => 
       className={className}
       aria-hidden="true"
     >
-      {/* Braun / Dieter Rams-inspired Deep Carbon housing */}
-      <rect x="0.5" y="0.5" width="39" height="39" rx="9" fill="#141413" />
+      {/* Sharp architectural Deep Newsprint Ink housing */}
+      <rect width="40" height="40" fill="#181816" />
 
-      {/* Concentric precision camera iris ring */}
-      <circle cx="24.5" cy="20" r="10.5" stroke="#F6F5F0" strokeWidth="1.6" />
+      {/* Optical aperture rings */}
+      <circle cx="24.5" cy="20" r="10.5" stroke="#F4F1EA" strokeWidth="1.5" />
       <circle
         cx="24.5"
         cy="20"
-        r="6.2"
-        stroke="#8A867E"
+        r="6"
+        stroke="#6B6860"
         strokeWidth="1.2"
         strokeDasharray="2.5 2.5"
       />
 
-      {/* 3 precision routing nodes converging into optical aperture */}
+      {/* 3 sharp orthogonal routing traces */}
       <path
-        d="M7.5 12H13L18.5 17.5M7.5 20H17.5M7.5 28H13L18.5 22.5"
-        stroke="#F6F5F0"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        d="M7 12H13L18.5 17.5M7 20H17.5M7 28H13L18.5 22.5"
+        stroke="#F4F1EA"
+        strokeWidth="1.5"
+        strokeLinecap="square"
       />
-      <circle cx="7.5" cy="12" r="2" fill="#F6F5F0" />
-      <circle cx="7.5" cy="20" r="2" fill="#F6F5F0" />
-      <circle cx="7.5" cy="28" r="2" fill="#F6F5F0" />
+      <rect x="5.5" y="10.5" width="3" height="3" fill="#F4F1EA" />
+      <rect x="5.5" y="18.5" width="3" height="3" fill="#F4F1EA" />
+      <rect x="5.5" y="26.5" width="3" height="3" fill="#F4F1EA" />
 
-      {/* Single Signal Vermilion focal dot */}
-      <circle cx="24.5" cy="20" r="3.1" fill="#E84A27" />
+      {/* International Vermilion focal marker */}
+      <rect x="22.5" y="18" width="4" height="4" fill="#D9381E" />
     </svg>
   );
 };

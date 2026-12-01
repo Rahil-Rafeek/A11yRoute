@@ -1,15 +1,4 @@
 import React from "react";
-import {
-  Activity,
-  BarChart3,
-  CheckCircle2,
-  Cpu,
-  Download,
-  Loader2,
-  Play,
-  ShieldCheck,
-  Zap,
-} from "lucide-react";
 import type { BenchmarkRunReport } from "../types/a11yroute";
 
 interface BenchmarkLabPanelProps {
@@ -66,63 +55,52 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
     : {};
 
   return (
-    <section
-      aria-labelledby="benchmark-lab-heading"
-      className="ceramic-panel animate-fade-slide-up space-y-6 rounded-2xl p-6"
-    >
-      {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2DFD7] pb-4">
-        <div className="flex items-center gap-3">
-          <div className="recessed-well flex h-9 w-9 items-center justify-center rounded-lg text-[#141413]">
-            <BarChart3 className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div>
-            <h2
-              id="benchmark-lab-heading"
-              className="font-display text-base font-bold tracking-tight text-[#141413]"
-            >
-              Benchmark Lab · Fixed Baseline vs. Adaptive Runtime
-            </h2>
-            <p className="text-xs text-[#575550]">
-              8 reproducible assistive scenarios executed through real YOLOv8n, PP-OCRv4
-              ONNX, and VLM synthesis.
-            </p>
-          </div>
+    <section aria-labelledby="benchmark-lab-heading" className="divide-y divide-[#181816]">
+      {/* Section Masthead */}
+      <div className="flex flex-wrap items-end justify-between gap-4 p-6 sm:p-8">
+        <div>
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
+            SECTION 02 / EMPIRICAL EVALUATION
+          </span>
+          <h2
+            id="benchmark-lab-heading"
+            className="mt-1 font-serif text-4xl tracking-[-0.03em] text-[#181816]"
+          >
+            Fixed Baseline vs. Adaptive Benchmark
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-[#6B6860]">
+            Eight reproducible assistive scenarios executed end-to-end across real
+            YOLOv8n, PP-OCRv4 ONNX, and contextual synthesis adapters.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-4">
           {report && (
-            <>
+            <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.14em]">
               <a
                 href={exportJsonUrl}
                 download
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD8CE] bg-[#EFECE6] px-3 py-2 font-mono text-xs font-medium text-[#141413] transition hover:border-[#141413] hover:bg-[#FFFFFF]"
+                className="border-b border-[#181816] pb-0.5 text-[#181816] hover:border-[#D9381E] hover:text-[#D9381E]"
               >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                JSON
+                EXPORT JSON ↗
               </a>
+              <span className="text-[#6B6860]">/</span>
               <a
                 href={exportCsvUrl}
                 download
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD8CE] bg-[#EFECE6] px-3 py-2 font-mono text-xs font-medium text-[#141413] transition hover:border-[#141413] hover:bg-[#FFFFFF]"
+                className="border-b border-[#181816] pb-0.5 text-[#181816] hover:border-[#D9381E] hover:text-[#D9381E]"
               >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                CSV
+                EXPORT CSV ↗
               </a>
-            </>
+            </div>
           )}
           <button
             type="button"
             onClick={onRunBenchmark}
             disabled={isRunning}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#141413] px-4 py-2 font-display text-xs font-bold uppercase tracking-wider text-[#FFFFFF] transition hover:bg-[#E84A27] disabled:cursor-not-allowed disabled:opacity-60"
+            className="border border-[#181816] bg-[#181816] px-5 py-2.5 font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#F4F1EA] transition hover:border-[#D9381E] hover:bg-[#D9381E] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isRunning ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-            )}
-            {isRunning ? "Running 8 Scenarios..." : "Run Live Benchmark"}
+            {isRunning ? "EXECUTING 8 SCENARIOS..." : "RUN LIVE BENCHMARK →"}
           </button>
         </div>
       </div>
@@ -131,107 +109,94 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="recessed-well space-y-2 rounded-xl p-4"
+          className="p-6 font-mono text-xs uppercase tracking-[0.14em] text-[#D9381E] sm:px-8"
         >
-          <div className="flex items-center justify-between text-xs font-medium text-[#141413]">
-            <span>Executing Fixed Baseline &amp; Adaptive Engine across 8 scenarios...</span>
-            <span className="font-mono text-[11px] text-[#E84A27]">RUNNING</span>
-          </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[#DCD8CE]">
-            <div className="animate-shimmer h-full w-full rounded-full" />
-          </div>
+          <span className="animate-pulse-line">
+            RUNNING FIXED ALL-STAGE BASELINE AND ADAPTIVE ENGINE ACROSS 8 SPECIMENS...
+          </span>
         </div>
       )}
 
       {!report && !isRunning && (
-        <div className="recessed-well rounded-2xl p-10 text-center">
-          <Activity className="mx-auto mb-2.5 h-7 w-7 text-[#575550]" aria-hidden="true" />
-          <p className="font-display text-sm font-bold text-[#141413]">
-            No benchmark run persisted yet
+        <div className="p-10 text-center sm:p-16">
+          <p className="font-serif text-3xl italic text-[#181816]">
+            No Benchmark Ledger Persisted
           </p>
-          <p className="mx-auto mt-1 max-w-md text-xs text-[#575550]">
-            Click <strong>Run Live Benchmark</strong> to measure real latency, compute
-            cost units, model invocations, and safety gate compliance.
+          <p className="mx-auto mt-2 max-w-md text-xs text-[#6B6860]">
+            Trigger Run Live Benchmark to record real latency, compute units, ML
+            invocations, and safety gate compliance.
           </p>
         </div>
       )}
 
       {report && agg && (
         <>
-          {/* KPI Summary Cards */}
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-[#E2DFD7] border-t-4 border-t-[#15803D] bg-[#FFFFFF] p-4 shadow-sm">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8A867E]">
+          {/* 4-Column Typographic KPI Strip */}
+          <div className="grid grid-cols-2 divide-x divide-y divide-[#181816] lg:grid-cols-4 lg:divide-y-0">
+            <div className="p-6 sm:p-8">
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
                 Latency Saved
               </div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-[#15803D]">
+              <div className="mt-2 font-sans text-4xl font-semibold tracking-tight text-[#181816]">
                 {agg.avg_latency_savings_pct}%
               </div>
-              <div className="mt-1 font-mono text-[11px] text-[#575550]">
-                {agg.adaptive_total_latency_ms.toFixed(0)} vs{" "}
-                {agg.fixed_total_latency_ms.toFixed(0)} ms
+              <div className="mt-1 font-mono text-[11px] text-[#6B6860]">
+                {agg.adaptive_total_latency_ms.toFixed(0)} MS VS{" "}
+                {agg.fixed_total_latency_ms.toFixed(0)} MS
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#E2DFD7] border-t-4 border-t-[#15803D] bg-[#FFFFFF] p-4 shadow-sm">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8A867E]">
+            <div className="p-6 sm:p-8">
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
                 Compute Cost Saved
               </div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-[#15803D]">
+              <div className="mt-2 font-sans text-4xl font-semibold tracking-tight text-[#D9381E]">
                 {agg.avg_cost_savings_pct}%
               </div>
-              <div className="mt-1 font-mono text-[11px] text-[#575550]">
-                {agg.adaptive_total_cost_units.toFixed(1)} vs{" "}
-                {agg.fixed_total_cost_units.toFixed(1)} u
+              <div className="mt-1 font-mono text-[11px] text-[#6B6860]">
+                {agg.adaptive_total_cost_units.toFixed(1)} U VS{" "}
+                {agg.fixed_total_cost_units.toFixed(1)} U
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#E2DFD7] border-t-4 border-t-[#1D4ED8] bg-[#FFFFFF] p-4 shadow-sm">
-              <div className="flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8A867E]">
-                <span>ML Calls Avoided</span>
-                <Cpu className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
+            <div className="p-6 sm:p-8">
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
+                Model Calls Avoided
               </div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-[#1D4ED8]">
+              <div className="mt-2 font-sans text-4xl font-semibold tracking-tight text-[#181816]">
                 {agg.model_invocations_saved_pct}%
               </div>
-              <div className="mt-1 font-mono text-[11px] text-[#575550]">
-                {agg.adaptive_total_model_invocations} vs{" "}
-                {agg.fixed_total_model_invocations} invocations
+              <div className="mt-1 font-mono text-[11px] text-[#6B6860]">
+                {agg.adaptive_total_model_invocations} /{" "}
+                {agg.fixed_total_model_invocations} INVOCATIONS
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#E2DFD7] border-t-4 border-t-[#E84A27] bg-[#FFFFFF] p-4 shadow-sm">
-              <div className="flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8A867E]">
-                <span>Safety Compliance</span>
-                <ShieldCheck className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+            <div className="p-6 sm:p-8">
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
+                Safety Compliance
               </div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-[#141413]">
+              <div className="mt-2 font-sans text-4xl font-semibold tracking-tight text-[#181816]">
                 {agg.safety_gate_compliance_rate_pct}%
               </div>
-              <div className="mt-1 font-mono text-[11px] text-[#575550]">
-                {agg.escalation_count} escalated · {agg.budget_blocked_count} blocked
+              <div className="mt-1 font-mono text-[11px] text-[#6B6860]">
+                {agg.escalation_count} ESCALATED · {agg.budget_blocked_count} BLOCKED
               </div>
             </div>
           </div>
 
-          {/* Grouped Comparison Charts */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            {/* Latency Chart */}
-            <div className="recessed-well rounded-xl p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#141413]">
-                  Latency (ms)
-                </h3>
-                <div className="flex items-center gap-2 font-mono text-[10px]">
-                  <span className="inline-flex items-center gap-1 text-[#575550]">
-                    <span className="h-2 w-2 rounded-sm bg-[#141413]" /> Fixed
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[#15803D]">
-                    <span className="h-2 w-2 rounded-sm bg-[#15803D]" /> Adaptive
-                  </span>
-                </div>
+          {/* Comparative Data Spread: #181816 Fixed vs #D9381E Adaptive */}
+          <div className="grid grid-cols-1 divide-y divide-[#181816] lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+            {/* Latency Bars */}
+            <div className="p-6 sm:p-8">
+              <div className="mb-4 flex items-center justify-between border-b border-[#181816] pb-2 font-mono text-[11px] uppercase tracking-[0.14em]">
+                <span className="text-[#181816]">FIG. A — LATENCY (MS)</span>
+                <span className="text-[#6B6860]">
+                  <span className="text-[#181816]">■ FIXED</span> /{" "}
+                  <span className="text-[#D9381E]">■ ADAPTIVE</span>
+                </span>
               </div>
-              <div className="space-y-2.5" role="img" aria-label="Fixed vs Adaptive latency">
+              <div className="space-y-3" role="img" aria-label="Fixed vs Adaptive latency bars">
                 {report.scenarios.map((s) => {
                   const fixedW = Math.max(4, (s.fixed_actual_latency_ms / maxLatency) * 100);
                   const adaptW = Math.max(
@@ -240,25 +205,25 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                   );
                   return (
                     <div key={s.scenario_id} className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="truncate font-medium text-[#141413]">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="truncate font-medium text-[#181816]">
                           {s.scenario_name}
                         </span>
-                        <span className="ml-2 shrink-0 font-mono text-[10px] text-[#575550]">
+                        <span className="ml-2 shrink-0 font-mono text-[10px] text-[#6B6860]">
                           {s.adaptive_actual_latency_ms.toFixed(0)} /{" "}
                           {s.fixed_actual_latency_ms.toFixed(0)}
                         </span>
                       </div>
                       <div className="space-y-1">
-                        <div className="h-1.5 w-full rounded bg-[#DCD8CE]">
+                        <div className="h-1.5 w-full bg-[#181816]/15">
                           <div
-                            className="h-full rounded bg-[#141413] transition-all duration-500"
+                            className="h-full bg-[#181816]"
                             style={{ width: `${fixedW}%` }}
                           />
                         </div>
-                        <div className="h-1.5 w-full rounded bg-[#DCD8CE]">
+                        <div className="h-1.5 w-full bg-[#181816]/15">
                           <div
-                            className="h-full rounded bg-[#15803D] transition-all duration-500"
+                            className="h-full bg-[#D9381E]"
                             style={{ width: `${adaptW}%` }}
                           />
                         </div>
@@ -269,45 +234,39 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
               </div>
             </div>
 
-            {/* Cost Chart */}
-            <div className="recessed-well rounded-xl p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#141413]">
-                  Compute Cost (Units)
-                </h3>
-                <div className="flex items-center gap-2 font-mono text-[10px]">
-                  <span className="inline-flex items-center gap-1 text-[#575550]">
-                    <span className="h-2 w-2 rounded-sm bg-[#141413]" /> Fixed
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[#E84A27]">
-                    <span className="h-2 w-2 rounded-sm bg-[#E84A27]" /> Adaptive
-                  </span>
-                </div>
+            {/* Cost Bars */}
+            <div className="p-6 sm:p-8">
+              <div className="mb-4 flex items-center justify-between border-b border-[#181816] pb-2 font-mono text-[11px] uppercase tracking-[0.14em]">
+                <span className="text-[#181816]">FIG. B — COST (UNITS)</span>
+                <span className="text-[#6B6860]">
+                  <span className="text-[#181816]">■ FIXED</span> /{" "}
+                  <span className="text-[#D9381E]">■ ADAPTIVE</span>
+                </span>
               </div>
-              <div className="space-y-2.5" role="img" aria-label="Fixed vs Adaptive cost">
+              <div className="space-y-3" role="img" aria-label="Fixed vs Adaptive cost bars">
                 {report.scenarios.map((s) => {
                   const fixedW = Math.max(4, (s.fixed_cost_units / maxCost) * 100);
                   const adaptW = Math.max(3, (s.adaptive_cost_units / maxCost) * 100);
                   return (
                     <div key={s.scenario_id} className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="truncate font-medium text-[#141413]">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="truncate font-medium text-[#181816]">
                           {s.scenario_name}
                         </span>
-                        <span className="ml-2 shrink-0 font-mono text-[10px] text-[#575550]">
-                          {s.adaptive_cost_units.toFixed(1)} / {s.fixed_cost_units.toFixed(1)} u
+                        <span className="ml-2 shrink-0 font-mono text-[10px] text-[#6B6860]">
+                          {s.adaptive_cost_units.toFixed(1)} / {s.fixed_cost_units.toFixed(1)} U
                         </span>
                       </div>
                       <div className="space-y-1">
-                        <div className="h-1.5 w-full rounded bg-[#DCD8CE]">
+                        <div className="h-1.5 w-full bg-[#181816]/15">
                           <div
-                            className="h-full rounded bg-[#141413] transition-all duration-500"
+                            className="h-full bg-[#181816]"
                             style={{ width: `${fixedW}%` }}
                           />
                         </div>
-                        <div className="h-1.5 w-full rounded bg-[#DCD8CE]">
+                        <div className="h-1.5 w-full bg-[#181816]/15">
                           <div
-                            className="h-full rounded bg-[#E84A27] transition-all duration-500"
+                            className="h-full bg-[#D9381E]"
                             style={{ width: `${adaptW}%` }}
                           />
                         </div>
@@ -318,32 +277,28 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
               </div>
             </div>
 
-            {/* Pathway Distribution */}
-            <div className="recessed-well flex flex-col justify-between rounded-xl p-4">
+            {/* Pathway Mix */}
+            <div className="flex flex-col justify-between p-6 sm:p-8">
               <div>
-                <h3 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#141413]">
-                  Pathway Distribution
-                </h3>
-                <div className="space-y-3">
+                <div className="mb-4 border-b border-[#181816] pb-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#181816]">
+                  FIG. C — PATHWAY MIX
+                </div>
+                <div className="space-y-3.5">
                   {Object.entries(groupCounts).map(([label, count]) => {
                     const pct = Math.round((count / agg.total_scenarios) * 100);
-                    const barColor =
-                      label === "Runtime Escalated" || label === "Budget-Blocked"
-                        ? "bg-[#E84A27]"
-                        : label === "Fast Path"
-                          ? "bg-[#15803D]"
-                          : "bg-[#1D4ED8]";
+                    const isAccent =
+                      label === "Runtime Escalated" || label === "Budget-Blocked";
                     return (
                       <div key={label} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-[#141413]">{label}</span>
-                          <span className="font-mono text-[11px] text-[#575550]">
+                          <span className="font-medium text-[#181816]">{label}</span>
+                          <span className="font-mono text-[11px] text-[#6B6860]">
                             {count}/{agg.total_scenarios} ({pct}%)
                           </span>
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#DCD8CE]">
+                        <div className="h-2 w-full bg-[#181816]/15">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                            className={`h-full ${isAccent ? "bg-[#D9381E]" : "bg-[#181816]"}`}
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -353,71 +308,70 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                 </div>
               </div>
 
-              <div className="mt-4 border-t border-[#DCD8CE] pt-3 font-mono text-[11px] text-[#575550]">
-                <div>run_id: {report.run_id}</div>
-                <div>duration: {report.suite_duration_ms.toFixed(0)} ms</div>
+              <div className="mt-6 border-t border-[#181816] pt-3 font-mono text-[11px] uppercase tracking-[0.1em] text-[#6B6860]">
+                <div>RUN ID: {report.run_id}</div>
+                <div>SUITE RUNTIME: {report.suite_duration_ms.toFixed(0)} MS</div>
               </div>
             </div>
           </div>
 
-          {/* Per-Scenario Table */}
-          <div className="overflow-x-auto rounded-xl border border-[#E2DFD7] bg-[#FFFFFF]">
-            <table className="w-full border-collapse text-left text-xs">
+          {/* Full-Width 1px Hairline Ledger Table */}
+          <div className="overflow-x-auto p-6 sm:p-8">
+            <div className="mb-3 font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
+              TABLE 01 — SCENARIO TELEMETRY LEDGER
+            </div>
+            <table className="w-full border-collapse border-t border-b border-[#181816] text-left text-xs">
               <thead>
-                <tr className="border-b border-[#E2DFD7] bg-[#EFECE6] font-mono text-[10px] uppercase tracking-wider text-[#575550]">
-                  <th className="px-4 py-3">Scenario</th>
-                  <th className="px-4 py-3">Adaptive Pathway</th>
-                  <th className="px-4 py-3 text-right">Fixed ms</th>
-                  <th className="px-4 py-3 text-right">Adaptive ms</th>
-                  <th className="px-4 py-3 text-right">Cost (Fixed → Adapt)</th>
-                  <th className="px-4 py-3 text-right">ML Calls</th>
-                  <th className="px-4 py-3">Outcome</th>
+                <tr className="border-b border-[#181816] font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
+                  <th className="py-3 pr-4 font-normal">Scenario</th>
+                  <th className="py-3 pr-4 font-normal">Adaptive Pathway</th>
+                  <th className="py-3 pr-4 text-right font-normal">Fixed MS</th>
+                  <th className="py-3 pr-4 text-right font-normal">Adaptive MS</th>
+                  <th className="py-3 pr-4 text-right font-normal">Cost (Fixed → Adapt)</th>
+                  <th className="py-3 pr-4 text-right font-normal">ML Calls</th>
+                  <th className="py-3 font-normal">Outcome Stamp</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2DFD7]">
+              <tbody className="divide-y divide-[#181816]/35">
                 {report.scenarios.map((s) => (
-                  <tr key={s.scenario_id} className="transition hover:bg-[#F6F5F0]">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-[#141413]">{s.scenario_name}</div>
-                      <div className="font-mono text-[10px] text-[#8A867E]">
+                  <tr key={s.scenario_id} className="hover:bg-[#181816]/5">
+                    <td className="py-3 pr-4">
+                      <div className="font-medium text-[#181816]">{s.scenario_name}</div>
+                      <div className="font-mono text-[10px] text-[#6B6860]">
                         {s.scenario_id}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-[#1D4ED8]">
+                    <td className="py-3 pr-4 font-mono text-[11px] text-[#181816]">
                       {s.adaptive_pathway_id}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-[#575550]">
+                    <td className="py-3 pr-4 text-right font-mono text-[#6B6860]">
                       {s.fixed_actual_latency_ms.toFixed(1)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-[#15803D]">
+                    <td className="py-3 pr-4 text-right font-mono font-bold text-[#181816]">
                       {s.adaptive_actual_latency_ms.toFixed(1)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono">
-                      <span className="text-[#575550]">{s.fixed_cost_units.toFixed(1)}</span>{" "}
+                    <td className="py-3 pr-4 text-right font-mono">
+                      <span className="text-[#6B6860]">{s.fixed_cost_units.toFixed(1)}</span>{" "}
                       →{" "}
-                      <span className="font-semibold text-[#141413]">
+                      <span className="font-bold text-[#181816]">
                         {s.adaptive_cost_units.toFixed(1)}
                       </span>{" "}
-                      <span className="text-[10px] font-semibold text-[#15803D]">
-                        (-{s.cost_savings_pct}%)
-                      </span>
+                      <span className="text-[#D9381E]">(-{s.cost_savings_pct}%)</span>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-[#141413]">
+                    <td className="py-3 pr-4 text-right font-mono text-[#181816]">
                       {s.adaptive_model_invocations}/{s.fixed_model_invocations}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="py-3">
                       {s.escalated_at_runtime ? (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-[#FED7AA] bg-[#FFEDD5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#E84A27]">
-                          <Zap className="h-3 w-3" aria-hidden="true" />
+                        <span className="inline-block border border-[#D9381E] bg-[#D9381E] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#F4F1EA]">
                           ESCALATED
                         </span>
                       ) : s.escalation_blocked_by_budget ? (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-[#FED7AA] bg-[#FFEDD5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#E84A27]">
+                        <span className="inline-block border border-[#D9381E] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#D9381E]">
                           BLOCKED
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-[#BBF7D0] bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#15803D]">
-                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                        <span className="inline-block border border-[#181816] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#181816]">
                           OPTIMAL
                         </span>
                       )}

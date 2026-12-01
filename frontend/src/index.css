@@ -3,74 +3,31 @@
 @tailwind utilities;
 
 @layer base {
+  html,
   body {
-    font-family: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #F6F5F0;
-    color: #141413;
+    background-color: #F4F1EA;
+    color: #181816;
+    font-family: "Space Grotesk", system-ui, sans-serif;
   }
 
-  h1, h2, h3, .font-display {
-    font-family: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  code,
+  pre,
+  .font-mono {
+    font-family: "Space Mono", ui-monospace, SFMono-Regular, monospace;
   }
 
-  code, pre, .font-mono {
-    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  .font-serif {
+    font-family: "Instrument Serif", Georgia, serif;
   }
 
   *:focus-visible {
-    outline: 2px solid #E84A27;
+    outline: 2px solid #D9381E;
     outline-offset: 2px;
   }
 }
 
-/* Swiss Precision Studio Surfaces */
-.swiss-canvas {
-  background-color: #F6F5F0;
-  background-image: radial-gradient(#D6D3CB 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-
-.ceramic-panel {
-  background-color: #FFFFFF;
-  border: 1px solid #E2DFD7;
-  box-shadow:
-    0 1px 3px rgba(20, 20, 19, 0.04),
-    0 8px 24px rgba(20, 20, 19, 0.03);
-}
-
-.recessed-well {
-  background-color: #EFECE6;
-  border: 1px solid #DCD8CE;
-}
-
-/* Keyframe Animations */
-@keyframes fadeSlideUp {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes flowDash {
-  to {
-    stroke-dashoffset: -20;
-  }
-}
-
-@keyframes shimmerSlide {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-@keyframes voiceEq {
+/* Broadsheet Motion Primitives */
+@keyframes voiceBar {
   0%, 100% {
     transform: scaleY(0.3);
   }
@@ -79,29 +36,22 @@
   }
 }
 
-.animate-fade-slide-up {
-  animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-flow-dash {
-  stroke-dasharray: 4 4;
-  animation: flowDash 1s linear infinite;
-}
-
-.animate-shimmer {
-  background: linear-gradient(
-    90deg,
-    #EFECE6 25%,
-    #FFFFFF 50%,
-    #EFECE6 75%
-  );
-  background-size: 200% 100%;
-  animation: shimmerSlide 1.4s ease-in-out infinite;
+@keyframes pulseLine {
+  0%, 100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 .animate-voice-bar {
   transform-origin: bottom;
-  animation: voiceEq 0.7s ease-in-out infinite;
+  animation: voiceBar 0.7s ease-in-out infinite;
+}
+
+.animate-pulse-line {
+  animation: pulseLine 1.2s ease-in-out infinite;
 }
 
 /* Optional High-Contrast / Large-Text Accessibility Mode */
@@ -110,10 +60,10 @@ html.a11y-high-contrast {
 }
 
 html.a11y-high-contrast body,
-.a11y-high-contrast .swiss-canvas {
+.a11y-high-contrast .broadsheet-surface {
   background-color: #000000 !important;
-  background-image: none !important;
   color: #FFFFFF !important;
+  border-color: #FACC15 !important;
 }
 
 .a11y-high-contrast header,
@@ -121,34 +71,16 @@ html.a11y-high-contrast body,
 .a11y-high-contrast article,
 .a11y-high-contrast pre,
 .a11y-high-contrast table,
-.a11y-high-contrast .ceramic-panel,
-.a11y-high-contrast .recessed-well {
-  background-color: #000000 !important;
-  color: #FFFFFF !important;
-  border-color: #FACC15 !important;
-  box-shadow: none !important;
-}
-
-.a11y-high-contrast span,
-.a11y-high-contrast p,
-.a11y-high-contrast div,
-.a11y-high-contrast th,
+.a11y-high-contrast tr,
 .a11y-high-contrast td,
-.a11y-high-contrast label {
-  color: inherit;
-}
-
-.a11y-high-contrast .text-\[\#575550\],
-.a11y-high-contrast .text-\[\#8A867E\],
-.a11y-high-contrast .text-\[\#141413\] {
-  color: #FFFFFF !important;
-}
-
-.a11y-high-contrast button[aria-selected="true"],
-.a11y-high-contrast button[aria-checked="true"] {
-  background-color: #FACC15 !important;
-  color: #000000 !important;
+.a11y-high-contrast th,
+.a11y-high-contrast div {
   border-color: #FACC15 !important;
+}
+
+.a11y-high-contrast .text-\[\#6B6860\],
+.a11y-high-contrast .text-\[\#181816\] {
+  color: #FFFFFF !important;
 }
 
 .a11y-high-contrast *:focus-visible {

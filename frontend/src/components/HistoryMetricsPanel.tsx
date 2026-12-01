@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from "react";
-import { Activity, Database, History, Search } from "lucide-react";
 import type { SystemMetrics, TaskExecutionResponse } from "../types/a11yroute";
 
 interface HistoryMetricsPanelProps {
@@ -36,151 +35,140 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
   }, [history, query, filter]);
 
   return (
-    <div className="animate-fade-slide-up space-y-5">
-      {/* SQLite Telemetry Summary */}
-      <section
-        aria-labelledby="metrics-heading"
-        className="ceramic-panel rounded-2xl p-5"
-      >
-        <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#E2DFD7] pb-3">
-          <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-[#141413]" aria-hidden="true" />
+    <div className="divide-y divide-[#181816]">
+      {/* Section Title & SQLite Telemetry */}
+      <section aria-labelledby="metrics-heading" className="divide-y divide-[#181816]">
+        <div className="flex flex-wrap items-end justify-between gap-4 p-6 sm:p-8">
+          <div>
+            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
+              SECTION 04 / PERSISTENT TELEMETRY
+            </span>
             <h2
               id="metrics-heading"
-              className="font-display text-sm font-bold text-[#141413]"
+              className="mt-1 font-serif text-4xl tracking-[-0.03em] text-[#181816]"
             >
-              Persistent SQLite Telemetry
+              SQLite Execution Ledger
             </h2>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-md border border-[#BBF7D0] bg-[#DCFCE7] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#15803D]">
-            <Database className="h-3 w-3" aria-hidden="true" />
-            WAL PERSISTED
+          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
+            STORAGE: SQLITE3 (WAL MODE)
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="recessed-well rounded-xl p-3.5">
-            <div className="font-mono text-[10px] uppercase text-[#8A867E]">
+        <div className="grid grid-cols-2 divide-x divide-y divide-[#181816] sm:grid-cols-4 sm:divide-y-0">
+          <div className="p-6 sm:p-8">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
               Tasks Routed
             </div>
-            <div className="mt-1 font-mono text-xl font-bold text-[#141413]">
+            <div className="mt-2 font-sans text-3xl font-semibold text-[#181816]">
               {metrics?.total_tasks_routed ?? 0}
             </div>
-            <div className="mt-0.5 font-mono text-[10px] text-[#575550]">
-              {metrics?.total_images_processed ?? 0} imgs ·{" "}
-              {metrics?.total_escalations ?? 0} escalated
+            <div className="mt-1 font-mono text-[10px] text-[#6B6860]">
+              {metrics?.total_images_processed ?? 0} IMAGES ·{" "}
+              {metrics?.total_escalations ?? 0} ESCALATED
             </div>
           </div>
-          <div className="recessed-well rounded-xl p-3.5">
-            <div className="font-mono text-[10px] uppercase text-[#8A867E]">
+          <div className="p-6 sm:p-8">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
               Avg Actual Latency
             </div>
-            <div className="mt-1 font-mono text-xl font-bold text-[#1D4ED8]">
+            <div className="mt-2 font-sans text-3xl font-semibold text-[#181816]">
               {metrics ? `${metrics.avg_actual_latency_ms} ms` : "0 ms"}
             </div>
-            <div className="mt-0.5 font-mono text-[10px] text-[#575550]">
-              orch: {metrics?.avg_orchestration_latency_ms ?? 0} ms
+            <div className="mt-1 font-mono text-[10px] text-[#6B6860]">
+              ORCH: {metrics?.avg_orchestration_latency_ms ?? 0} MS
             </div>
           </div>
-          <div className="recessed-well rounded-xl p-3.5">
-            <div className="font-mono text-[10px] uppercase text-[#8A867E]">
-              Avg Est. Latency Saved
+          <div className="p-6 sm:p-8">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
+              Avg Latency Saved
             </div>
-            <div className="mt-1 font-mono text-xl font-bold text-[#15803D]">
+            <div className="mt-2 font-sans text-3xl font-semibold text-[#181816]">
               {metrics ? `${metrics.avg_estimated_latency_savings_pct}%` : "0%"}
             </div>
           </div>
-          <div className="recessed-well rounded-xl p-3.5">
-            <div className="font-mono text-[10px] uppercase text-[#8A867E]">
-              Avg Est. Cost Saved
+          <div className="p-6 sm:p-8">
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
+              Avg Cost Saved
             </div>
-            <div className="mt-1 font-mono text-xl font-bold text-[#15803D]">
+            <div className="mt-2 font-sans text-3xl font-semibold text-[#D9381E]">
               {metrics ? `${metrics.avg_estimated_cost_savings_pct}%` : "0%"}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Searchable Execution Logs */}
-      <section
-        aria-labelledby="history-heading"
-        className="ceramic-panel rounded-2xl p-5"
-      >
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <History className="h-4 w-4 text-[#141413]" aria-hidden="true" />
-            <h2
+      {/* Searchable Execution Ledger */}
+      <section aria-labelledby="history-heading" className="p-6 sm:p-8">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-baseline gap-3">
+            <h3
               id="history-heading"
-              className="font-display text-sm font-bold text-[#141413]"
+              className="font-serif text-2xl tracking-[-0.02em] text-[#181816]"
             >
-              Execution Logs
-            </h2>
-            <span className="font-mono text-xs text-[#8A867E]">
-              ({filteredHistory.length} shown)
+              Recorded Traces
+            </h3>
+            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
+              ({filteredHistory.length} ENTRIES)
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#8A867E]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search task or pathway..."
-                aria-label="Search execution logs"
-                className="rounded-lg border border-[#DCD8CE] bg-[#EFECE6] py-1.5 pl-8 pr-3 text-xs text-[#141413] placeholder-[#8A867E] focus:border-[#141413] focus:bg-[#FFFFFF] focus:outline-none"
-              />
-            </div>
+          <div className="flex flex-wrap items-center gap-5">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="FILTER BY TASK OR PATHWAY..."
+              aria-label="Search execution logs"
+              className="w-56 border-b border-[#181816] bg-transparent py-1 font-mono text-xs text-[#181816] placeholder-[#6B6860] focus:border-[#D9381E] focus:outline-none"
+            />
 
-            <div className="recessed-well inline-flex rounded-lg p-0.5 text-[11px]">
+            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em]">
               {(
                 [
-                  { id: "all", label: "All" },
-                  { id: "with_image", label: "Images" },
-                  { id: "escalated", label: "Escalated" },
-                  { id: "blocked", label: "Blocked" },
+                  { id: "all", label: "ALL" },
+                  { id: "with_image", label: "IMAGES" },
+                  { id: "escalated", label: "ESCALATED" },
+                  { id: "blocked", label: "BLOCKED" },
                 ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setFilter(f.id)}
-                  className={`rounded-md px-2.5 py-1 font-medium transition ${
-                    filter === f.id
-                      ? "bg-[#FFFFFF] text-[#141413] shadow-sm"
-                      : "text-[#575550] hover:text-[#141413]"
-                  }`}
-                >
-                  {f.label}
-                </button>
+              ).map((f, i) => (
+                <React.Fragment key={f.id}>
+                  {i > 0 && <span className="text-[#6B6860]">/</span>}
+                  <button
+                    type="button"
+                    onClick={() => setFilter(f.id)}
+                    className={`pb-0.5 transition ${
+                      filter === f.id
+                        ? "border-b-2 border-[#D9381E] font-bold text-[#181816]"
+                        : "text-[#6B6860] hover:text-[#181816]"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                </React.Fragment>
               ))}
             </div>
           </div>
         </div>
 
         {filteredHistory.length === 0 ? (
-          <p className="py-8 text-center text-xs text-[#575550]">
-            No matching execution logs found. Submit a task in Studio Workbench to
-            record persistent traces.
+          <p className="py-10 text-center font-serif text-xl italic text-[#6B6860]">
+            No matching execution traces recorded yet.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-[#E2DFD7] bg-[#FFFFFF]">
-            <table className="w-full border-collapse text-left text-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse border-t border-b border-[#181816] text-left text-xs">
               <thead>
-                <tr className="border-b border-[#E2DFD7] bg-[#EFECE6] font-mono text-[10px] uppercase tracking-wider text-[#575550]">
-                  <th className="px-3.5 py-2.5">Task Request</th>
-                  <th className="px-3.5 py-2.5">Pathway</th>
-                  <th className="px-3.5 py-2.5">Risk</th>
-                  <th className="px-3.5 py-2.5 text-right">Est / Actual</th>
-                  <th className="px-3.5 py-2.5 text-right">Cost Saved</th>
-                  <th className="px-3.5 py-2.5">Status</th>
+                <tr className="border-b border-[#181816] font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
+                  <th className="py-3 pr-4 font-normal">Task Request</th>
+                  <th className="py-3 pr-4 font-normal">Pathway</th>
+                  <th className="py-3 pr-4 font-normal">Risk</th>
+                  <th className="py-3 pr-4 text-right font-normal">Est / Actual</th>
+                  <th className="py-3 pr-4 text-right font-normal">Cost Saved</th>
+                  <th className="py-3 font-normal">Stamp</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2DFD7]">
+              <tbody className="divide-y divide-[#181816]/30">
                 {filteredHistory.map((item) => {
                   const isSelected = item.task_id === selectedTaskId;
                   return (
@@ -188,47 +176,47 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
                       key={item.task_id}
                       onClick={() => onSelectHistory(item)}
                       className={`cursor-pointer transition ${
-                        isSelected ? "bg-[#EFECE6]" : "hover:bg-[#F6F5F0]"
+                        isSelected ? "bg-[#EFECE6]" : "hover:bg-[#181816]/5"
                       }`}
                     >
-                      <td className="max-w-xs px-3.5 py-2.5">
-                        <div className="truncate font-medium text-[#141413]">
+                      <td className="max-w-xs py-3 pr-4">
+                        <div className="truncate font-medium text-[#181816]">
                           {item.task_description}
                         </div>
-                        <div className="font-mono text-[10px] text-[#8A867E]">
+                        <div className="font-mono text-[10px] text-[#6B6860]">
                           {item.profile.task_category}
                           {item.image_filename ? ` · ${item.image_filename}` : ""}
                         </div>
                       </td>
-                      <td className="px-3.5 py-2.5 font-mono text-[11px] text-[#1D4ED8]">
+                      <td className="py-3 pr-4 font-mono text-[11px] text-[#181816]">
                         {item.plan.pathway_id}
                       </td>
-                      <td className="px-3.5 py-2.5 font-mono text-[11px] capitalize text-[#575550]">
+                      <td className="py-3 pr-4 font-mono text-[11px] uppercase text-[#6B6860]">
                         {item.risk.risk_level}
                       </td>
-                      <td className="px-3.5 py-2.5 text-right font-mono text-[11px]">
-                        <span className="text-[#8A867E]">
+                      <td className="py-3 pr-4 text-right font-mono text-[11px]">
+                        <span className="text-[#6B6860]">
                           {item.plan.estimated_total_latency_ms}
                         </span>{" "}
                         /{" "}
-                        <span className="font-semibold text-[#141413]">
-                          {item.actual_total_latency_ms.toFixed(1)} ms
+                        <span className="font-bold text-[#181816]">
+                          {item.actual_total_latency_ms.toFixed(1)} MS
                         </span>
                       </td>
-                      <td className="px-3.5 py-2.5 text-right font-mono text-[11px] font-semibold text-[#15803D]">
+                      <td className="py-3 pr-4 text-right font-mono text-[11px] font-bold text-[#D9381E]">
                         -{item.plan.estimated_cost_savings_pct}%
                       </td>
-                      <td className="px-3.5 py-2.5">
+                      <td className="py-3">
                         {item.plan.escalated_at_runtime ? (
-                          <span className="rounded-md border border-[#FED7AA] bg-[#FFEDD5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#E84A27]">
+                          <span className="inline-block border border-[#D9381E] bg-[#D9381E] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#F4F1EA]">
                             ESCALATED
                           </span>
                         ) : item.plan.escalation_blocked_by_budget ? (
-                          <span className="rounded-md border border-[#FED7AA] bg-[#FFEDD5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#E84A27]">
+                          <span className="inline-block border border-[#D9381E] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#D9381E]">
                             BLOCKED
                           </span>
                         ) : (
-                          <span className="rounded-md border border-[#BBF7D0] bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#15803D]">
+                          <span className="inline-block border border-[#181816] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#181816]">
                             FAST-PATH
                           </span>
                         )}

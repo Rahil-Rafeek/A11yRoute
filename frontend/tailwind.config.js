@@ -4,9 +4,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ["'Plus Jakarta Sans'", "system-ui", "-apple-system", "sans-serif"],
-        sans: ["'DM Sans'", "system-ui", "-apple-system", "sans-serif"],
-        mono: ["'IBM Plex Mono'", "ui-monospace", "SFMono-Regular", "monospace"],
+        serif: ["'Instrument Serif'", "Georgia", "serif"],
+        sans: ["'Space Grotesk'", "system-ui", "sans-serif"],
+        mono: ["'Space Mono'", "ui-monospace", "SFMono-Regular", "monospace"],
       },
     },
   },
