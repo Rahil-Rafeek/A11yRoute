@@ -13,41 +13,42 @@ export const A11yLogo: React.FC<A11yLogoProps> = ({ className = "h-9 w-9" }) => 
       className={className}
       aria-hidden="true"
     >
-      {/* Charcoal housing framed in solid Signal Yellow */}
-      <rect width="40" height="40" fill="#121215" />
+      {/* Elevated Charcoal housing with subtle spatial border */}
+      <rect width="40" height="40" rx="10" fill="#11131A" />
       <rect
-        x="1"
-        y="1"
-        width="38"
-        height="38"
-        stroke="#FACC15"
-        strokeWidth="2"
+        x="0.75"
+        y="0.75"
+        width="38.5"
+        height="38.5"
+        rx="9.25"
+        stroke="rgba(255,255,255,0.14)"
+        strokeWidth="1.5"
       />
 
       {/* Optical aperture rings */}
-      <circle cx="24.5" cy="20" r="10" stroke="#FACC15" strokeWidth="1.5" />
+      <circle cx="24.5" cy="20" r="9.5" stroke="#10B981" strokeWidth="1.6" />
       <circle
         cx="24.5"
         cy="20"
         r="5.5"
-        stroke="#A1A1AA"
+        stroke="#94A3B8"
         strokeWidth="1.2"
         strokeDasharray="2.5 2.5"
       />
 
-      {/* 3 sharp orthogonal adaptive traces */}
+      {/* Adaptive multi-path traces */}
       <path
-        d="M7 12H13L18.5 17.5M7 20H17.5M7 28H13L18.5 22.5"
-        stroke="#FAFAFA"
+        d="M7.5 12H13L18.5 17.5M7.5 20H17.5M7.5 28H13L18.5 22.5"
+        stroke="#F8FAFC"
         strokeWidth="1.5"
-        strokeLinecap="square"
+        strokeLinecap="round"
       />
-      <rect x="5.5" y="10.5" width="3" height="3" fill="#FACC15" />
-      <rect x="5.5" y="18.5" width="3" height="3" fill="#FACC15" />
-      <rect x="5.5" y="26.5" width="3" height="3" fill="#FACC15" />
+      <circle cx="7.5" cy="12" r="1.75" fill="#10B981" />
+      <circle cx="7.5" cy="20" r="1.75" fill="#F59E0B" />
+      <circle cx="7.5" cy="28" r="1.75" fill="#F43F5E" />
 
-      {/* Alert Red focal node */}
-      <rect x="22.5" y="18" width="4" height="4" fill="#EF4444" />
+      {/* Coral Red focal sensor */}
+      <circle cx="24.5" cy="20" r="2.25" fill="#F43F5E" />
     </svg>
   );
 };

@@ -194,11 +194,11 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
     480;
 
   return (
-    <div className="border-b-2 border-[#FACC15] p-5">
-      {/* Top Source Switch: Upload Image | Live Webcam */}
+    <div>
+      {/* Clean Toggle: Upload Image | Live Webcam */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div
-          className="grid grid-cols-2 divide-x divide-[#FACC15] border-[1.5px] border-[#FACC15]"
+          className="inline-flex rounded-xl border border-white/[0.08] bg-[#090A0F] p-1"
           role="tablist"
           aria-label="Camera input source"
         >
@@ -207,10 +207,10 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
             type="button"
             aria-selected={plateMode === "static"}
             onClick={() => onChangePlateMode("static")}
-            className={`px-3 py-1.5 font-sans text-xs font-semibold transition ${
+            className={`rounded-lg px-3 py-1.5 font-sans text-xs font-semibold transition ${
               plateMode === "static"
-                ? "bg-[#FACC15] text-black"
-                : "bg-[#09090B] text-[#FAFAFA] hover:bg-[#121215]"
+                ? "bg-emerald-500 text-slate-950"
+                : "text-slate-400 hover:text-white"
             }`}
           >
             Upload Image
@@ -220,10 +220,10 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
             type="button"
             aria-selected={plateMode === "webcam"}
             onClick={() => onChangePlateMode("webcam")}
-            className={`px-3 py-1.5 font-sans text-xs font-semibold transition ${
+            className={`rounded-lg px-3 py-1.5 font-sans text-xs font-semibold transition ${
               plateMode === "webcam"
-                ? "bg-[#FACC15] text-black"
-                : "bg-[#09090B] text-[#FAFAFA] hover:bg-[#121215]"
+                ? "bg-emerald-500 text-slate-950"
+                : "text-slate-400 hover:text-white"
             }`}
           >
             Live Webcam
@@ -234,9 +234,9 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="bg-zinc-900 px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-[#FACC15] transition hover:bg-[#FACC15] hover:text-black"
+            className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-sans text-xs font-medium text-slate-200 transition hover:bg-white/10"
           >
-            {imageFile ? "Replace Image" : "Browse File"}
+            {imageFile ? "Change Image" : "Browse File"}
           </button>
         )}
       </div>
@@ -253,7 +253,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
         className="sr-only"
       />
 
-      {/* Camera / Image Frame bordered in crisp 2px Signal Yellow (#FACC15) */}
+      {/* Sharp Camera Preview Frame */}
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -261,34 +261,34 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        className={`relative aspect-[4/3] w-full border-2 transition ${
+        className={`relative aspect-[4/3] w-full overflow-hidden rounded-xl border transition ${
           isDragging
-            ? "border-[#EF4444] bg-[#EF4444]/15"
-            : "border-[#FACC15] bg-[#121215]"
+            ? "border-emerald-400 bg-emerald-500/10"
+            : "border-white/10 bg-[#090A0F]"
         }`}
       >
         {plateMode === "webcam" ? (
-          <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#09090B]">
+          <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#090A0F]">
             {cameraError ? (
               <div className="p-6 text-center">
-                <p className="font-sans text-sm font-semibold text-[#FAFAFA]">
+                <p className="font-sans text-sm font-semibold text-white">
                   Camera Feed Unavailable
                 </p>
-                <p className="mt-2 font-mono text-xs text-[#EF4444]">{cameraError}</p>
+                <p className="mt-2 font-mono text-xs text-rose-400">{cameraError}</p>
                 <button
                   type="button"
                   onClick={() => onChangePlateMode("static")}
-                  className="mt-4 bg-[#FACC15] px-3.5 py-1.5 font-sans text-xs font-semibold text-black"
+                  className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950"
                 >
                   Switch to Upload Image
                 </button>
               </div>
             ) : (
               <div className="relative flex h-full w-full items-center justify-center">
-                <div className="absolute left-2 top-2 z-10 flex items-center gap-2 bg-[#09090B]/90 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FACC15]">
+                <div className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-[#090A0F]/85 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-emerald-400 backdrop-blur-md">
                   <span
-                    className={`inline-block h-2 w-2 bg-[#EF4444] ${
-                      streamActive && !streamPaused ? "animate-pulse-line" : ""
+                    className={`inline-block h-2 w-2 rounded-full bg-rose-500 ${
+                      streamActive && !streamPaused ? "animate-pulse" : ""
                     }`}
                   />
                   <span>
@@ -334,21 +334,23 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
                               y={y1}
                               width={bw}
                               height={bh}
-                              fill="rgba(239, 68, 68, 0.15)"
-                              stroke="#EF4444"
-                              strokeWidth={Math.max(2.5, svgW * 0.0045)}
+                              rx="4"
+                              fill="rgba(244, 63, 94, 0.14)"
+                              stroke="#F43F5E"
+                              strokeWidth={Math.max(2.5, svgW * 0.004)}
                             />
                             <rect
                               x={x1}
                               y={tagY}
                               width={tagW}
                               height={tagH}
-                              fill="#EF4444"
+                              rx="3"
+                              fill="#F43F5E"
                             />
                             <text
                               x={x1 + 5}
                               y={tagY + fontSize + 1}
-                              fill="#FAFAFA"
+                              fill="#FFFFFF"
                               fontSize={fontSize}
                               fontWeight="600"
                               fontFamily="Geist Mono, monospace"
@@ -364,109 +366,110 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
             )}
           </div>
         ) : previewUrl && imageFile ? (
-          <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#09090B]">
-            <div className="relative flex h-full w-full items-center justify-center">
-              <img
-                src={previewUrl}
-                alt={`Camera input preview: ${imageFile.name}`}
-                onLoad={(e) =>
-                  setNaturalSize({
-                    w: e.currentTarget.naturalWidth,
-                    h: e.currentTarget.naturalHeight,
-                  })
-                }
-                className="max-h-full max-w-full object-contain"
-              />
+          <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#090A0F]">
+            <img
+              src={previewUrl}
+              alt={`Camera preview: ${imageFile.name}`}
+              onLoad={(e) =>
+                setNaturalSize({
+                  w: e.currentTarget.naturalWidth,
+                  h: e.currentTarget.naturalHeight,
+                })
+              }
+              className="max-h-full max-w-full object-contain"
+            />
 
-              {hasAnyBoxes && overlayMode !== "off" && (
-                <svg
-                  viewBox={`0 0 ${svgW} ${svgH}`}
-                  preserveAspectRatio="xMidYMid meet"
-                  className="pointer-events-none absolute inset-0 h-full w-full"
-                  aria-label="Detected hazards and text boxes"
-                >
-                  {/* Safety hazards & detected objects in solid Alert Red (#EF4444) */}
-                  {(overlayMode === "all" || overlayMode === "yolo") &&
-                    yoloBoxes.map((det, idx) => {
-                      const [x1, y1, x2, y2] = det.bbox;
-                      const bw = Math.max(2, x2 - x1);
-                      const bh = Math.max(2, y2 - y1);
-                      const labelText = `${det.label.toUpperCase()} ${Math.round(
-                        det.confidence * 100
-                      )}%`;
-                      const fontSize = Math.max(12, Math.round(svgW * 0.024));
-                      const tagW = Math.max(70, labelText.length * fontSize * 0.64);
-                      const tagH = fontSize + 8;
-                      const tagY = y1 - tagH > 0 ? y1 - tagH : y1;
+            {hasAnyBoxes && overlayMode !== "off" && (
+              <svg
+                viewBox={`0 0 ${svgW} ${svgH}`}
+                preserveAspectRatio="xMidYMid meet"
+                className="pointer-events-none absolute inset-0 h-full w-full"
+                aria-label="Detected hazards and text regions"
+              >
+                {/* Coral Red (#F43F5E) hazard / object detections */}
+                {(overlayMode === "all" || overlayMode === "yolo") &&
+                  yoloBoxes.map((det, idx) => {
+                    const [x1, y1, x2, y2] = det.bbox;
+                    const bw = Math.max(2, x2 - x1);
+                    const bh = Math.max(2, y2 - y1);
+                    const labelText = `${det.label.toUpperCase()} ${Math.round(
+                      det.confidence * 100
+                    )}%`;
+                    const fontSize = Math.max(12, Math.round(svgW * 0.024));
+                    const tagW = Math.max(70, labelText.length * fontSize * 0.64);
+                    const tagH = fontSize + 8;
+                    const tagY = y1 - tagH > 0 ? y1 - tagH : y1;
 
-                      return (
-                        <g key={`yolo-${idx}`}>
-                          <rect
-                            x={x1}
-                            y={y1}
-                            width={bw}
-                            height={bh}
-                            fill="rgba(239, 68, 68, 0.15)"
-                            stroke="#EF4444"
-                            strokeWidth={Math.max(2.5, svgW * 0.0045)}
-                          />
-                          <rect
-                            x={x1}
-                            y={tagY}
-                            width={tagW}
-                            height={tagH}
-                            fill="#EF4444"
-                          />
-                          <text
-                            x={x1 + 5}
-                            y={tagY + fontSize + 1}
-                            fill="#FAFAFA"
-                            fontSize={fontSize}
-                            fontWeight="600"
-                            fontFamily="Geist Mono, monospace"
-                          >
-                            {labelText}
-                          </text>
-                        </g>
-                      );
-                    })}
+                    return (
+                      <g key={`yolo-${idx}`}>
+                        <rect
+                          x={x1}
+                          y={y1}
+                          width={bw}
+                          height={bh}
+                          rx="4"
+                          fill="rgba(244, 63, 94, 0.14)"
+                          stroke="#F43F5E"
+                          strokeWidth={Math.max(2.5, svgW * 0.004)}
+                        />
+                        <rect
+                          x={x1}
+                          y={tagY}
+                          width={tagW}
+                          height={tagH}
+                          rx="3"
+                          fill="#F43F5E"
+                        />
+                        <text
+                          x={x1 + 5}
+                          y={tagY + fontSize + 1}
+                          fill="#FFFFFF"
+                          fontSize={fontSize}
+                          fontWeight="600"
+                          fontFamily="Geist Mono, monospace"
+                        >
+                          {labelText}
+                        </text>
+                      </g>
+                    );
+                  })}
 
-                  {/* Detected OCR text regions in solid Signal Yellow (#FACC15) */}
-                  {(overlayMode === "all" || overlayMode === "ocr") &&
-                    ocrBoxes.map((line, idx) => {
-                      const [x1, y1, x2, y2] = line.bbox;
-                      const bw = Math.max(2, x2 - x1);
-                      const bh = Math.max(2, y2 - y1);
-                      return (
-                        <g key={`ocr-${idx}`}>
-                          <rect
-                            x={x1}
-                            y={y1}
-                            width={bw}
-                            height={bh}
-                            fill="rgba(250, 204, 21, 0.15)"
-                            stroke="#FACC15"
-                            strokeWidth={Math.max(2, svgW * 0.004)}
-                          />
-                        </g>
-                      );
-                    })}
-                </svg>
-              )}
-            </div>
+                {/* Warm Amber (#F59E0B) OCR regions */}
+                {(overlayMode === "all" || overlayMode === "ocr") &&
+                  ocrBoxes.map((line, idx) => {
+                    const [x1, y1, x2, y2] = line.bbox;
+                    const bw = Math.max(2, x2 - x1);
+                    const bh = Math.max(2, y2 - y1);
+                    return (
+                      <g key={`ocr-${idx}`}>
+                        <rect
+                          x={x1}
+                          y={y1}
+                          width={bw}
+                          height={bh}
+                          rx="3"
+                          fill="rgba(245, 158, 11, 0.14)"
+                          stroke="#F59E0B"
+                          strokeWidth={Math.max(2, svgW * 0.0035)}
+                        />
+                      </g>
+                    );
+                  })}
+              </svg>
+            )}
           </div>
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
-            <p className="font-sans text-sm font-semibold text-[#FAFAFA]">
-              Drop a photo here or pick a test scenario below
+            <p className="font-sans text-sm font-semibold text-white">
+              Drop a camera frame or select a scenario below
             </p>
-            <p className="mt-1 text-xs text-[#A1A1AA]">
-              Supports JPG, PNG, WebP or live camera streaming.
+            <p className="mt-1 text-xs text-slate-400">
+              Supports JPG, PNG, WebP or live webcam feed.
             </p>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="mt-4 bg-[#FACC15] px-3.5 py-1.5 font-sans text-xs font-semibold text-black"
+              className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
             >
               Choose Image
             </button>
@@ -474,30 +477,30 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
         )}
       </div>
 
-      {/* Bounding Box Legend & Overlay Filter */}
+      {/* Bounding Box Legend & Filter */}
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
         <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 text-[#EF4444]">
-            <span className="inline-block h-2.5 w-2.5 bg-[#EF4444]" />
+          <span className="inline-flex items-center gap-1.5 text-rose-400">
+            <span className="inline-block h-2 w-2 rounded-full bg-rose-500" />
             Hazards / Objects
           </span>
-          <span className="inline-flex items-center gap-1.5 text-[#FACC15]">
-            <span className="inline-block h-2.5 w-2.5 bg-[#FACC15]" />
+          <span className="inline-flex items-center gap-1.5 text-amber-400">
+            <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
             OCR Text
           </span>
         </div>
 
         {hasAnyBoxes && (
-          <div className="flex items-center gap-2 uppercase text-[#A1A1AA]">
+          <div className="flex items-center gap-1.5 uppercase text-slate-400">
             {(["all", "yolo", "ocr", "off"] as OverlayMode[]).map((mode) => (
               <button
                 key={mode}
                 type="button"
                 onClick={() => setOverlayMode(mode)}
-                className={`px-1.5 py-0.5 transition ${
+                className={`rounded-md px-2 py-0.5 transition ${
                   overlayMode === mode
-                    ? "bg-[#FACC15] font-semibold text-black"
-                    : "hover:text-[#FAFAFA]"
+                    ? "bg-white/10 font-semibold text-white"
+                    : "hover:text-white"
                 }`}
               >
                 {mode}
@@ -509,9 +512,9 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
 
       {/* Live Webcam Cadence Bar */}
       {plateMode === "webcam" && streamActive && !cameraError && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-[1.5px] border-[#FACC15] bg-[#121215] px-3 py-2 font-mono text-[11px]">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#090A0F] px-3 py-2 font-mono text-[11px]">
           <div className="flex items-center gap-1.5">
-            <span className="text-[#A1A1AA]">RATE:</span>
+            <span className="text-slate-400">RATE:</span>
             {[
               { label: "1.5s", ms: 1500 },
               { label: "3.0s", ms: 3000 },
@@ -521,10 +524,10 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
                 key={opt.label}
                 type="button"
                 onClick={() => setIntervalMs(opt.ms)}
-                className={`px-2 py-0.5 transition ${
+                className={`rounded-lg px-2 py-1 transition ${
                   intervalMs === opt.ms
-                    ? "bg-[#FACC15] font-semibold text-black"
-                    : "bg-zinc-900 text-zinc-300 hover:text-[#FAFAFA]"
+                    ? "bg-emerald-500 font-semibold text-slate-950"
+                    : "bg-white/5 text-slate-300 hover:text-white"
                 }`}
               >
                 {opt.label}
@@ -536,7 +539,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
             <button
               type="button"
               onClick={() => setStreamPaused((p) => !p)}
-              className="bg-zinc-900 px-2 py-0.5 text-zinc-300 hover:text-[#FAFAFA]"
+              className="rounded-lg bg-white/5 px-2.5 py-1 text-slate-300 hover:text-white"
             >
               {streamPaused ? "Resume" : "Pause"}
             </button>
@@ -544,7 +547,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
               type="button"
               onClick={captureAndDispatchFrame}
               disabled={isSubmitting}
-              className="bg-[#FACC15] px-2.5 py-0.5 font-semibold text-black disabled:opacity-40"
+              className="rounded-lg bg-emerald-500 px-3 py-1 font-semibold text-slate-950 disabled:opacity-40"
             >
               Snap Now
             </button>
@@ -555,9 +558,9 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
       {imageError && (
         <p
           role="alert"
-          className="mt-2 border border-[#EF4444] bg-[#EF4444]/15 px-3 py-1.5 font-mono text-xs text-[#EF4444]"
+          className="mt-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 font-mono text-xs text-rose-300"
         >
-          [Input Error] {imageError}
+          {imageError}
         </p>
       )}
     </div>

@@ -1,0 +1,346 @@
+import React, { useEffect, useState } from "react";
+
+interface HeroSceneSpec {
+  id: string;
+  tag: string;
+  title: string;
+  caption: string;
+  imageUrl: string;
+  badgeText: string;
+  badgeTone: "emerald" | "coral" | "amber";
+  hudOverlay: "crosswalk" | "medicine" | "low_battery";
+  latencyLabel: string;
+  savingsLabel: string;
+}
+
+const HERO_SCENES: HeroSceneSpec[] = [
+  {
+    id: "street_crosswalk",
+    tag: "Scene 01 — Street Crosswalk",
+    title: "Urgent Obstacles Handled on Device",
+    caption: "Street bus & pedestrians detected instantly by local YOLOv8n without waiting for a cloud round-trip.",
+    imageUrl: "/samples/street_bus.jpg",
+    badgeText: "Local YOLOv8n · 42ms · Cloud VLM Skipped (Battery Saved)",
+    badgeTone: "emerald",
+    hudOverlay: "crosswalk",
+    latencyLabel: "42 ms local",
+    savingsLabel: "91% cost saved",
+  },
+  {
+    id: "medicine_dosage",
+    tag: "Scene 02 — Medicine Dosage Label",
+    title: "Closed-Loop Confidence Escalation",
+    caption: "OCR checks label text locally first and auto-escalates to Cloud VLM only when confidence dips.",
+    imageUrl: "/samples/medicine_label.png",
+    badgeText: "Low Confidence Detected → Auto-Escalated to Cloud VLM",
+    badgeTone: "coral",
+    hudOverlay: "medicine",
+    latencyLabel: "OCR Conf: 74%",
+    savingsLabel: "Safety Verified",
+  },
+  {
+    id: "low_battery_mode",
+    tag: "Scene 03 — Low-Battery Mode",
+    title: "Strict Power Envelope Enforcement",
+    caption: "When wearable battery drops, heavy models are pruned cleanly with explicit safety uncertainty alerts.",
+    imageUrl: "/samples/blurry_dark_frame.png",
+    badgeText: "Budget Gate Active · Heavy Cloud Models Pruned",
+    badgeTone: "amber",
+    hudOverlay: "low_battery",
+    latencyLabel: "< 250 ms cap",
+    savingsLabel: "Cloud Pruned",
+  },
+];
+
+export const HeroShowcase: React.FC = () => {
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % HERO_SCENES.length);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const activeScene = HERO_SCENES[activeIndex];
+
+  const badgeStyles =
+    activeScene.badgeTone === "emerald"
+      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+      : activeScene.badgeTone === "coral"
+        ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+        : "border-amber-500/40 bg-amber-500/15 text-amber-300";
+
+  return (
+    <section
+      id="overview"
+      aria-labelledby="hero-headline"
+      className="mx-auto max-w-7xl px-4 pb-16 pt-10 sm:px-6 lg:px-8 lg:pt-14"
+    >
+      <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+        {/* Left Column: Value Proposition & Track Alignment */}
+        <div className="lg:col-span-6">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-emerald-400">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            SNH-AI-02 · SELF-OPTIMIZING AI INFERENCE ARCHITECTURE
+          </div>
+
+          <h1
+            id="hero-headline"
+            className="mt-5 font-sans text-4xl font-bold tracking-tight text-white md:text-5xl md:leading-[1.1]"
+          >
+            Smart AI Routing for Assistive Wearables.
+          </h1>
+
+          <p className="mt-5 text-lg leading-relaxed text-slate-400">
+            Instead of sending every camera frame to a slow, expensive Cloud AI,
+            A11yRoute dynamically builds an optimal execution path&mdash;handling urgent
+            street hazards locally in &lt;50ms and escalating to Cloud VLM only when
+            uncertainty or risk demands it.
+          </p>
+
+          {/* 2 Clear Action Buttons */}
+          <div className="mt-8 flex flex-wrap items-center gap-4">
+            <a
+              href="#live-router"
+              className="inline-flex items-center justify-center rounded-xl bg-emerald-500 px-6 py-3.5 font-sans text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
+            >
+              Try Live Interactive Router ↓
+            </a>
+            <a
+              href="#benchmarks"
+              className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/5 px-6 py-3.5 font-sans text-sm font-semibold text-white transition hover:bg-white/10"
+            >
+              View Benchmark Proof ↓
+            </a>
+          </div>
+
+          {/* 3 Clean Proof Pills */}
+          <div className="mt-8 flex flex-wrap items-center gap-2.5">
+            <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
+              <span className="font-semibold text-emerald-400">18x</span> Faster Local Safety
+            </span>
+            <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
+              <span className="font-semibold text-emerald-400">48.9%</span> Battery &amp; Compute Saved
+            </span>
+            <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
+              <span className="font-semibold text-amber-400">5-Model</span> Adaptive Graph
+            </span>
+          </div>
+        </div>
+
+        {/* Right Column: Animated Visual Scene Previewer with Smooth Transitions */}
+        <div className="lg:col-span-6">
+          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 shadow-2xl shadow-black/50 transition-all duration-500">
+            {/* Top Header */}
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div>
+                <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-emerald-400">
+                  {activeScene.tag}
+                </span>
+                <h2 className="mt-0.5 font-sans text-lg font-semibold text-white">
+                  {activeScene.title}
+                </h2>
+              </div>
+
+              <div className="flex items-center gap-2 font-mono text-[11px]">
+                <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-slate-200">
+                  {activeScene.latencyLabel}
+                </span>
+              </div>
+            </div>
+
+            {/* Scene Preview Viewport with SVG HUD Overlay */}
+            <div
+              key={activeScene.id}
+              className="animate-fade-slide-up relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-white/10 bg-[#090A0F]"
+            >
+              <img
+                src={activeScene.imageUrl}
+                alt={activeScene.tag}
+                className="h-full w-full object-cover opacity-90 transition-all duration-500"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090A0F]/90 via-transparent to-[#090A0F]/30" />
+
+              {/* Crisp Scene-Specific SVG HUD */}
+              {activeScene.hudOverlay === "crosswalk" && (
+                <svg
+                  viewBox="0 0 640 400"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="130"
+                    y="68"
+                    width="245"
+                    height="195"
+                    rx="8"
+                    fill="rgba(244, 63, 94, 0.14)"
+                    stroke="#F43F5E"
+                    strokeWidth="3"
+                  />
+                  <rect x="130" y="42" width="168" height="24" rx="4" fill="#F43F5E" />
+                  <text
+                    x="140"
+                    y="58"
+                    fill="#FFFFFF"
+                    fontSize="12"
+                    fontWeight="600"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    HAZARD: BUS 89%
+                  </text>
+                  <rect
+                    x="415"
+                    y="150"
+                    width="90"
+                    height="135"
+                    rx="6"
+                    fill="rgba(16, 185, 129, 0.12)"
+                    stroke="#10B981"
+                    strokeWidth="2.5"
+                  />
+                  <rect x="415" y="126" width="110" height="22" rx="4" fill="#10B981" />
+                  <text
+                    x="423"
+                    y="141"
+                    fill="#090A0F"
+                    fontSize="11"
+                    fontWeight="700"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    PEDESTRIAN 84%
+                  </text>
+                </svg>
+              )}
+
+              {activeScene.hudOverlay === "medicine" && (
+                <svg
+                  viewBox="0 0 640 400"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="110"
+                    y="85"
+                    width="420"
+                    height="210"
+                    rx="10"
+                    fill="rgba(245, 158, 11, 0.10)"
+                    stroke="#F59E0B"
+                    strokeWidth="2.5"
+                    strokeDasharray="8 5"
+                  />
+                  <rect x="110" y="58" width="215" height="24" rx="4" fill="#F59E0B" />
+                  <text
+                    x="120"
+                    y="74"
+                    fill="#090A0F"
+                    fontSize="11"
+                    fontWeight="700"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    PP-OCRv4 · CONFIDENCE 74%
+                  </text>
+                  <rect x="335" y="58" width="195" height="24" rx="4" fill="#F43F5E" />
+                  <text
+                    x="344"
+                    y="74"
+                    fill="#FFFFFF"
+                    fontSize="11"
+                    fontWeight="700"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    &lt; 78% GATE · ESCALATING
+                  </text>
+                </svg>
+              )}
+
+              {activeScene.hudOverlay === "low_battery" && (
+                <svg
+                  viewBox="0 0 640 400"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="48"
+                    y="44"
+                    width="544"
+                    height="312"
+                    rx="10"
+                    fill="rgba(16, 185, 129, 0.06)"
+                    stroke="#F59E0B"
+                    strokeWidth="2"
+                    strokeDasharray="6 6"
+                  />
+                  <rect x="68" y="64" width="250" height="26" rx="6" fill="#F59E0B" />
+                  <text
+                    x="80"
+                    y="81"
+                    fill="#090A0F"
+                    fontSize="11.5"
+                    fontWeight="700"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    BATTERY SAVER · 250MS CAP
+                  </text>
+                  <rect x="68" y="102" width="290" height="24" rx="6" fill="#11131A" stroke="#10B981" />
+                  <text
+                    x="80"
+                    y="118"
+                    fill="#10B981"
+                    fontSize="11"
+                    fontWeight="600"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    CLOUD VLM PRUNED · 0.0 CLOUD CALLS
+                  </text>
+                </svg>
+              )}
+
+              {/* Bottom Status Badge */}
+              <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-medium backdrop-blur-md ${badgeStyles}`}
+                >
+                  {activeScene.badgeText}
+                </span>
+                <span className="rounded-lg border border-white/10 bg-[#090A0F]/80 px-2.5 py-1.5 font-mono text-[11px] text-slate-300 backdrop-blur-md">
+                  {activeScene.savingsLabel}
+                </span>
+              </div>
+            </div>
+
+            {/* Caption + Clickable Scene Switcher Dots */}
+            <div className="mt-4 flex items-center justify-between gap-4">
+              <p className="text-xs leading-relaxed text-slate-400">
+                {activeScene.caption}
+              </p>
+
+              <div className="flex shrink-0 items-center gap-2" role="tablist" aria-label="Showcase scenes">
+                {HERO_SCENES.map((scene, idx) => {
+                  const selected = idx === activeIndex;
+                  return (
+                    <button
+                      key={scene.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-label={`View ${scene.tag}`}
+                      onClick={() => setActiveIndex(idx)}
+                      className={`h-2.5 rounded-full transition-all duration-300 ${
+                        selected
+                          ? "w-7 bg-emerald-400"
+                          : "w-2.5 bg-white/20 hover:bg-white/40"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};

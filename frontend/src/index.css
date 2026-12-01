@@ -3,10 +3,22 @@
 @tailwind utilities;
 
 @layer base {
-  html,
+  html {
+    scroll-behavior: smooth;
+    background-color: #090a0f;
+    color: #f8fafc;
+    font-family: "Geist", -apple-system, sans-serif;
+  }
+
   body {
-    background-color: #09090b;
-    color: #fafafa;
+    background-color: #090a0f;
+    background-image: radial-gradient(
+      ellipse at top,
+      rgba(16, 185, 129, 0.12),
+      transparent 60%
+    );
+    background-repeat: no-repeat;
+    color: #f8fafc;
     font-family: "Geist", -apple-system, sans-serif;
   }
 
@@ -18,37 +30,31 @@
   }
 
   *:focus-visible {
-    outline: 2px solid #facc15;
+    outline: 2px solid #10b981;
     outline-offset: 2px;
   }
 }
 
-/* Optional Light Mode Override */
-html.a11y-light-theme,
-html.a11y-light-theme body {
-  background-color: #fafaf8;
-  color: #09090b;
+/* Smooth Motion Primitives */
+@keyframes fadeSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-html.a11y-light-theme .theme-shell {
-  background-color: #fafaf8;
-  color: #09090b;
-}
-
-html.a11y-light-theme .bg-\[\#09090B\],
-html.a11y-light-theme .bg-\[\#121215\] {
-  background-color: #f4f3ef;
-  color: #09090b;
-}
-
-html.a11y-light-theme .text-\[\#FAFAFA\] {
-  color: #09090b;
-}
-
-html.a11y-light-theme .text-\[\#A1A1AA\],
-html.a11y-light-theme .text-zinc-300,
-html.a11y-light-theme .text-zinc-400 {
-  color: #52525b;
+@keyframes activeNodeGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 18px 2px rgba(16, 185, 129, 0.35);
+  }
 }
 
 @keyframes voiceBar {
@@ -64,11 +70,19 @@ html.a11y-light-theme .text-zinc-400 {
 @keyframes pulseLine {
   0%,
   100% {
-    opacity: 0.35;
+    opacity: 0.45;
   }
   50% {
     opacity: 1;
   }
+}
+
+.animate-fade-slide-up {
+  animation: fadeSlideUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-node-glow {
+  animation: activeNodeGlow 2s ease-in-out infinite;
 }
 
 .animate-voice-bar {

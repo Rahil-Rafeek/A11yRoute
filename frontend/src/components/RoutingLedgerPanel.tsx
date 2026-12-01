@@ -15,26 +15,30 @@ interface DecisionNodeSpec {
   stepTitle: string;
   modelSubtitle: string;
   baselineMsLabel: string;
+  defaultTone: "emerald" | "amber" | "coral";
 }
 
 const DECISION_NODES: DecisionNodeSpec[] = [
   {
     id: "yolov8n_detector",
-    stepTitle: "Node 1: Fast Object Check",
-    modelSubtitle: "Local YOLOv8",
-    baselineMsLabel: "45ms",
+    stepTitle: "Node 1: YOLOv8n Vision",
+    modelSubtitle: "Spatial object & obstacle scan",
+    baselineMsLabel: "~45 ms",
+    defaultTone: "emerald",
   },
   {
     id: "paddleocr_reader",
-    stepTitle: "Node 2: Text Reader",
-    modelSubtitle: "Local OCR",
-    baselineMsLabel: "40ms",
+    stepTitle: "Node 2: PP-OCRv4 Reader",
+    modelSubtitle: "Signage & dosage extraction",
+    baselineMsLabel: "~40 ms",
+    defaultTone: "amber",
   },
   {
     id: "vlm_contextual_reasoner",
-    stepTitle: "Node 3: Deep Cloud AI",
-    modelSubtitle: "Cloud VLM",
-    baselineMsLabel: "1,800ms",
+    stepTitle: "Node 3: Cloud VLM + Verifier",
+    modelSubtitle: "Deep contextual safety reasoning",
+    baselineMsLabel: "~1,800 ms",
+    defaultTone: "coral",
   },
 ];
 
@@ -53,19 +57,19 @@ function buildPlainEnglishDecision(result: TaskExecutionResponse): string {
   );
 
   if (result.plan.escalation_blocked_by_budget) {
-    return `Local checks had low confidence on this unclear view, and Battery Saver blocked Deep Cloud AI to keep total latency at ${latency} ms. A safety caution was added automatically.`;
+    return `Local perception flagged uncertainty, and Battery Saver capped execution at ${latency} ms instead of calling Cloud VLM. An explicit safety caution was surfaced.`;
   }
 
   if (result.plan.escalated_at_runtime) {
-    return `Local vision detected uncertainty in this scene, so A11yRoute automatically escalated to Deep Cloud AI (${latency} ms) to keep the wearer safe.`;
+    return `Local perception detected low confidence on this frame, so A11yRoute automatically escalated to Cloud VLM (${latency} ms) and verified safety guidance.`;
   }
 
   if (vlmRan && yoloRan) {
-    return `High scene complexity triggered Object Check + Deep Cloud AI together in ${latency} ms while skipping unnecessary OCR.`;
+    return `High complexity triggered YOLOv8n Vision + Cloud VLM in ${latency} ms while pruning unnecessary OCR.`;
   }
 
   if (yoloRan && ocrRan && !vlmRan) {
-    return `Detected objects and read visible sign text locally in ${latency} ms. Skipped Cloud AI to save ${costSaved}% battery and compute cost.`;
+    return `YOLOv8n Vision and PP-OCRv4 Reader resolved the scene locally in ${latency} ms. Cloud VLM was skipped, saving ${costSaved}% compute cost.`;
   }
 
   if (yoloRan && !vlmRan) {
@@ -75,24 +79,24 @@ function buildPlainEnglishDecision(result: TaskExecutionResponse): string {
       .map((d) => d.label)
       .join(" & ");
     const targetPhrase = topLabels
-      ? `${topLabels} (${detections.length} item${detections.length === 1 ? "" : "s"})`
-      : "the scene";
-    return `Detected ${targetPhrase} locally in ${latency} ms. Skipped Text Reader and Cloud AI to protect safety and save ${costSaved}% battery.`;
+      ? `${topLabels} (${detections.length} detection${detections.length === 1 ? "" : "s"})`
+      : "objects ahead";
+    return `Local YOLOv8n resolved ${targetPhrase} in ${latency} ms. Skipped PP-OCRv4 and Cloud VLM to protect safety and save ${costSaved}% battery.`;
   }
 
   if (ocrRan && !vlmRan) {
     const lineCount = result.ocr_output?.line_count ?? 0;
-    return `Extracted ${lineCount} line${lineCount === 1 ? "" : "s"} of text locally in ${latency} ms. Skipped Object Check and Cloud AI to save ${costSaved}% battery.`;
+    return `PP-OCRv4 extracted ${lineCount} line${lineCount === 1 ? "" : "s"} locally in ${latency} ms. Skipped YOLOv8n and Cloud VLM, saving ${costSaved}% battery.`;
   }
 
-  return `Completed adaptive routing in ${latency} ms, saving ${costSaved}% battery compared to always calling Cloud AI.`;
+  return `Completed adaptive routing in ${latency} ms, saving ${costSaved}% battery compared to always calling Cloud VLM.`;
 }
 
 export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
   result,
   isSubmitting,
 }) => {
-  const [showTechnicalTrace, setShowTechnicalTrace] = useState(false);
+  const [showDeveloperTrace, setShowDeveloperTrace] = useState(false);
   const [expandedStageId, setExpandedStageId] = useState<string | null>(null);
   const [copiedOcr, setCopiedOcr] = useState(false);
 
@@ -103,6 +107,7 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
     (result?.execution_stages || []).map((s) => [s.component_id, s])
   );
 
+  const verifierStage = stageMap.get("safety_policy_verifier");
   const isEscalatedOrBlocked =
     Boolean(result?.plan.escalated_at_runtime) ||
     Boolean(result?.plan.escalation_blocked_by_budget) ||
@@ -121,21 +126,22 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
   };
 
   return (
-    <div className="flex h-full flex-col justify-between p-5">
+    <div className="flex h-full flex-col justify-between">
       <div>
         <div className="mb-3 flex items-center justify-between">
-          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#A1A1AA]">
-            Adaptive Decision Flow
+          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-400">
+            Execution Nodes
           </span>
           {isSubmitting && (
-            <span className="animate-pulse-line font-mono text-[11px] uppercase text-[#FACC15]">
+            <span className="animate-pulse font-mono text-[11px] text-emerald-400">
               Routing...
             </span>
           )}
         </div>
 
-        <div className="flex flex-col">
-          {DECISION_NODES.map((spec, idx) => {
+        {/* Visual 3-Node Cards */}
+        <div className="space-y-3">
+          {DECISION_NODES.map((spec) => {
             const node = nodeMap.get(spec.id);
             const stage = stageMap.get(spec.id);
             const hasResult = Boolean(result);
@@ -144,148 +150,134 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
             const isBlocked = status === "blocked_by_budget";
             const isEscalated =
               Boolean(node?.triggered_by_escalation) || status === "escalated_executed";
-            const isActiveVlmHighRisk =
-              spec.id === "vlm_contextual_reasoner" &&
-              hasResult &&
-              !isSkipped &&
-              (isEscalated || isBlocked || isEscalatedOrBlocked);
-            const isActiveLocal =
-              hasResult && !isSkipped && !isBlocked && !isActiveVlmHighRisk;
+            const isActiveVlm =
+              spec.id === "vlm_contextual_reasoner" && hasResult && !isSkipped;
 
-            let cardClasses = "border-[#FACC15] bg-[#121215] text-[#FAFAFA]";
-            let badgeText = `STANDBY · ${spec.baselineMsLabel}`;
-            let badgeClasses = "bg-zinc-900 text-zinc-300";
+            let cardClasses =
+              "border-white/[0.08] bg-[#090A0F] text-white";
+            let pillClasses =
+              "bg-white/5 text-slate-400";
+            let pillText = `STANDBY · ${spec.baselineMsLabel}`;
 
             if (isSkipped) {
-              cardClasses = "border-[#FACC15]/35 bg-[#09090B] opacity-55";
-              badgeText = "SKIPPED · SAVED BATTERY";
-              badgeClasses = "bg-zinc-900 text-zinc-400";
+              cardClasses = "border-white/[0.05] bg-[#090A0F]/60 opacity-55";
+              pillClasses = "bg-white/5 text-slate-400";
+              pillText = "SKIPPED";
             } else if (isBlocked) {
-              cardClasses = "border-2 border-[#EF4444] bg-[#EF4444]/15";
-              badgeText = "BLOCKED · BATTERY SAVER";
-              badgeClasses = "bg-[#EF4444] text-white font-semibold";
-            } else if (isEscalated || isActiveVlmHighRisk) {
-              cardClasses = "border-2 border-[#EF4444] bg-[#EF4444]/15";
-              badgeText = `ESCALATED · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
-              badgeClasses = "bg-[#EF4444] text-white font-semibold";
-            } else if (isActiveLocal) {
-              cardClasses = "border-2 border-[#FACC15] bg-[#121215]";
-              badgeText = `ACTIVE · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
-              badgeClasses = "bg-[#FACC15] text-black font-semibold";
+              cardClasses = "border-rose-500/40 bg-rose-500/10";
+              pillClasses = "bg-rose-500/20 text-rose-300";
+              pillText = "BUDGET CAPPED";
+            } else if (isEscalated || isActiveVlm) {
+              cardClasses = "border-rose-500/40 bg-rose-500/10";
+              pillClasses = "bg-rose-500 text-white font-semibold";
+              pillText = `ESCALATED · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
+            } else if (hasResult) {
+              if (spec.defaultTone === "amber") {
+                cardClasses = "border-amber-500/40 bg-amber-500/10";
+                pillClasses = "bg-amber-500 text-slate-950 font-semibold";
+                pillText = `ACTIVE · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
+              } else {
+                cardClasses = "border-emerald-500/40 bg-emerald-500/10";
+                pillClasses = "bg-emerald-500 text-slate-950 font-semibold";
+                pillText = `ACTIVE · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
+              }
             }
 
-            let detailLine = `${spec.modelSubtitle} — ${spec.baselineMsLabel}`;
-            if (isActiveLocal && spec.id === "yolov8n_detector" && result?.vision_output) {
-              const count = result.vision_output.object_count;
-              const top = result.vision_output.detections[0];
-              detailLine = top
-                ? `Found ${count} object${count === 1 ? "" : "s"} (${top.label} ${Math.round(top.confidence * 100)}%) in ${stage?.measured_ms.toFixed(0) ?? result.vision_output.inference_ms}ms`
-                : `Checked image in ${stage?.measured_ms.toFixed(0) ?? result.vision_output.inference_ms}ms (0 clear objects)`;
-            } else if (
-              isActiveLocal &&
-              spec.id === "paddleocr_reader" &&
-              result?.ocr_output
-            ) {
-              detailLine = `Extracted ${result.ocr_output.line_count} text line${result.ocr_output.line_count === 1 ? "" : "s"} in ${stage?.measured_ms.toFixed(0) ?? result.ocr_output.inference_ms}ms`;
-            } else if (
-              (isEscalated || isActiveLocal) &&
-              spec.id === "vlm_contextual_reasoner" &&
-              result?.vlm_output
-            ) {
-              detailLine = `Deep reasoning complete (${result.vlm_output.provider_mode})`;
-            } else if (isBlocked) {
-              detailLine = "Needs Cloud AI, paused to stay under Battery Saver cap";
+            let detailLine = spec.modelSubtitle;
+            if (!isSkipped && hasResult) {
+              if (spec.id === "yolov8n_detector" && result?.vision_output) {
+                const count = result.vision_output.object_count;
+                const top = result.vision_output.detections[0];
+                detailLine = top
+                  ? `Detected ${count} object${count === 1 ? "" : "s"} (${top.label} ${Math.round(top.confidence * 100)}%)`
+                  : "Scanned frame (0 high-confidence objects found)";
+              } else if (spec.id === "paddleocr_reader" && result?.ocr_output) {
+                detailLine = `Extracted ${result.ocr_output.line_count} readable text line${result.ocr_output.line_count === 1 ? "" : "s"}`;
+              } else if (spec.id === "vlm_contextual_reasoner") {
+                if (isBlocked) {
+                  detailLine = "Paused to honor Battery Saver latency limit";
+                } else if (result?.vlm_output) {
+                  const verifierNote = verifierStage
+                    ? " · Safety Verifier passed"
+                    : "";
+                  detailLine = `${result.vlm_output.provider_mode}${verifierNote}`;
+                }
+              }
             }
 
             return (
-              <React.Fragment key={spec.id}>
-                <div className={`border p-3.5 transition ${cardClasses}`}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="font-sans text-sm font-bold text-[#FAFAFA]">
-                        {spec.stepTitle}
-                      </div>
-                      <div className="font-mono text-[11px] text-[#A1A1AA]">
-                        ({spec.modelSubtitle} — {spec.baselineMsLabel})
-                      </div>
-                    </div>
-                    <span
-                      className={`px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${badgeClasses}`}
-                    >
-                      {badgeText}
-                    </span>
+              <div
+                key={spec.id}
+                className={`rounded-xl border p-3.5 transition-all duration-300 ${cardClasses}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-sans text-sm font-semibold text-white">
+                    {spec.stepTitle}
                   </div>
-                  <p className="mt-1.5 text-xs text-[#FAFAFA]/90">{detailLine}</p>
-                </div>
-
-                {idx < DECISION_NODES.length - 1 && (
-                  <div
-                    className="flex items-center justify-center py-1"
-                    aria-hidden="true"
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${pillClasses}`}
                   >
-                    <div className="flex flex-col items-center leading-none text-[#FACC15]">
-                      <span className="h-3 w-[2px] bg-[#FACC15]" />
-                      <span className="font-mono text-xs font-bold">↓</span>
-                    </div>
-                  </div>
-                )}
-              </React.Fragment>
+                    {pillText}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-400">{detailLine}</p>
+              </div>
             );
           })}
         </div>
 
-        {/* Plain-English Decision Box */}
+        {/* Plain-English Summary Box */}
         <div
-          className={`mt-5 border-2 p-4 ${
+          className={`mt-4 rounded-xl border p-4 ${
             isEscalatedOrBlocked
-              ? "border-[#EF4444] bg-[#EF4444]/15"
-              : "border-[#FACC15] bg-[#121215]"
+              ? "border-rose-500/30 bg-rose-500/10"
+              : "border-emerald-500/30 bg-emerald-500/10"
           }`}
         >
           <div
             className={`mb-1 font-mono text-[11px] font-semibold uppercase tracking-wider ${
-              isEscalatedOrBlocked ? "text-[#EF4444]" : "text-[#FACC15]"
+              isEscalatedOrBlocked ? "text-rose-400" : "text-emerald-400"
             }`}
           >
-            {isEscalatedOrBlocked
-              ? "Why A11yRoute Escalated / Warned"
-              : "Plain-English Decision"}
+            Why A11yRoute Chose This Path
           </div>
-          <p className="font-sans text-sm leading-relaxed text-[#FAFAFA]">
+          <p className="font-sans text-sm leading-relaxed text-white">
             {isSubmitting
-              ? "Checking fast local models first to decide whether Deep Cloud AI is needed..."
+              ? "Profiling complexity and evaluating confidence gates..."
               : result
                 ? buildPlainEnglishDecision(result)
-                : "Click a test scenario on the left to watch A11yRoute choose between fast local AI and Deep Cloud AI."}
+                : "Click a test scenario or run the router to inspect live node selection."}
           </p>
         </div>
       </div>
 
-      {/* Expandable Technical Trace & Raw JSON Toggle */}
-      <div className="mt-5 border-t-[1.5px] border-[#FACC15] pt-3">
+      {/* Collapsible Developer JSON Trace Toggle */}
+      <div className="mt-5 border-t border-white/[0.08] pt-3">
         <button
           type="button"
-          onClick={() => setShowTechnicalTrace((v) => !v)}
-          className="flex w-full items-center justify-between font-mono text-[11px] uppercase tracking-wider text-[#A1A1AA] hover:text-[#FACC15]"
+          onClick={() => setShowDeveloperTrace((v) => !v)}
+          className="flex w-full items-center justify-between font-mono text-[11px] uppercase tracking-wider text-slate-400 hover:text-white"
         >
-          <span>Show Raw JSON &amp; Technical Trace</span>
-          <span>{showTechnicalTrace ? "Hide −" : "Expand +"}</span>
+          <span>Developer JSON Trace</span>
+          <span>{showDeveloperTrace ? "Hide −" : "Expand +"}</span>
         </button>
 
-        {showTechnicalTrace && (
-          <div className="mt-3 space-y-4 border-[1.5px] border-[#FACC15] bg-[#121215] p-3.5 text-xs">
+        {showDeveloperTrace && (
+          <div className="mt-3 space-y-3 rounded-xl border border-white/[0.08] bg-[#090A0F] p-3.5 text-xs">
             {!result ? (
-              <p className="font-mono text-[11px] text-[#A1A1AA]">
-                No execution trace yet. Run a scenario first.
+              <p className="font-mono text-[11px] text-slate-400">
+                No trace recorded yet.
               </p>
             ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#FACC15] pb-2 font-mono text-[11px] text-[#A1A1AA]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2 font-mono text-[11px] text-slate-400">
                   <span>PATHWAY: {result.plan.pathway_id}</span>
-                  <span>TOTAL: {result.actual_total_latency_ms.toFixed(1)} ms</span>
+                  <span className="text-emerald-400">
+                    {result.actual_total_latency_ms.toFixed(1)} ms
+                  </span>
                 </div>
 
-                <div className="divide-y divide-[#FACC15]/40">
+                <div className="divide-y divide-white/[0.06]">
                   {result.execution_stages.map((stage) => {
                     const isOpen = expandedStageId === stage.component_id;
                     return (
@@ -299,21 +291,21 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
                           }
                           className="flex w-full items-center justify-between gap-2 text-left font-mono text-[11px]"
                         >
-                          <span className="font-semibold text-[#FAFAFA]">
+                          <span className="font-medium text-white">
                             {stage.component_id}
                           </span>
-                          <span className="text-[#A1A1AA]">
+                          <span className="text-slate-400">
                             {stage.status} · {stage.measured_ms.toFixed(1)}ms{" "}
-                            <span className="text-[#FACC15]">
+                            <span className="text-emerald-400">
                               {isOpen ? "[−]" : "[+]"}
                             </span>
                           </span>
                         </button>
                         {isOpen && (
                           <div className="mt-2 space-y-2">
-                            <p className="text-xs text-[#A1A1AA]">{stage.detail}</p>
+                            <p className="text-xs text-slate-400">{stage.detail}</p>
                             {stage.output && (
-                              <pre className="max-h-48 overflow-auto border border-[#FACC15] bg-[#09090B] p-2.5 font-mono text-[10px] text-[#FAFAFA]">
+                              <pre className="max-h-44 overflow-auto rounded-lg border border-white/[0.08] bg-[#11131A] p-2.5 font-mono text-[10px] text-slate-200">
                                 {JSON.stringify(stage.output, null, 2)}
                               </pre>
                             )}
@@ -325,30 +317,30 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
                 </div>
 
                 {result.ocr_output && (
-                  <div className="border-t border-[#FACC15]/40 pt-2">
-                    <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase text-[#FACC15]">
+                  <div className="border-t border-white/[0.08] pt-2">
+                    <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase text-amber-400">
                       <span>OCR Lines ({result.ocr_output.line_count})</span>
                       {result.ocr_output.full_text && (
                         <button
                           type="button"
                           onClick={handleCopyOcr}
-                          className="underline hover:text-[#FAFAFA]"
+                          className="underline hover:text-white"
                         >
                           {copiedOcr ? "Copied" : "Copy Text"}
                         </button>
                       )}
                     </div>
-                    <p className="font-mono text-[11px] text-[#FAFAFA]">
-                      {result.ocr_output.full_text || "No text lines detected."}
+                    <p className="font-mono text-[11px] text-slate-300">
+                      {result.ocr_output.full_text || "No readable lines."}
                     </p>
                   </div>
                 )}
 
-                <details className="border-t border-[#FACC15]/40 pt-2">
-                  <summary className="cursor-pointer font-mono text-[10px] uppercase text-[#FACC15]">
-                    Full Response JSON Payload
+                <details className="border-t border-white/[0.08] pt-2">
+                  <summary className="cursor-pointer font-mono text-[10px] uppercase text-emerald-400">
+                    Raw Response JSON
                   </summary>
-                  <pre className="mt-2 max-h-56 overflow-auto border border-[#FACC15] bg-[#09090B] p-2.5 font-mono text-[10px] text-[#FAFAFA]">
+                  <pre className="mt-2 max-h-52 overflow-auto rounded-lg border border-white/[0.08] bg-[#11131A] p-2.5 font-mono text-[10px] text-slate-200">
                     {JSON.stringify(result, null, 2)}
                   </pre>
                 </details>
