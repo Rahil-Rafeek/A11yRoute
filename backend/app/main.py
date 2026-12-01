@@ -43,8 +43,7 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     application = FastAPI(
         title="A11yRoute API",
         description=(
-            "Adaptive AI Inference Orchestration for Assistive Technology "
-            "(SNH-AI-02: NeuroRoute)"
+            "Adaptive Multimodal Intelligence Runtime for Assistive Wearables"
         ),
         version=current_settings.app_version,
         lifespan=lifespan,

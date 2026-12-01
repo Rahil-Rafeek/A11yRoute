@@ -1,8 +1,7 @@
 """Model and component registry for A11yRoute.
 
-All 5 core components (triage, YOLOv8n detector, PP-OCR reader, VLM contextual
-reasoner with free-tier API + local fallback, and safety verifier) are
-executable as of Day 3.
+Registers all five executable orchestration, perception, contextual reasoning,
+and deterministic safety verification components.
 """
 
 from typing import Dict, List, Optional
@@ -34,7 +33,7 @@ def _default_components() -> List[ModelComponent]:
             availability_status=AvailabilityStatus.EXECUTABLE,
             execution_method="in_process_python",
             documentation_note=(
-                "Active Day 1 deterministic triage, keyword/metadata extraction, "
+                "Deterministic intent triage, keyword/metadata extraction, "
                 "and capability requirement analyzer."
             ),
         ),
@@ -53,13 +52,13 @@ def _default_components() -> List[ModelComponent]:
             availability_status=AvailabilityStatus.EXECUTABLE,
             execution_method="ultralytics_yolov8n_local",
             documentation_note=(
-                "Active Day 2: lightweight 80-class COCO YOLOv8n object and obstacle "
-                "detector with lazy singleton loading."
+                "Lightweight 80-class COCO YOLOv8n object and obstacle detector "
+                "with lazy singleton loading on CPU/MPS."
             ),
         ),
         ModelComponent(
             id="paddleocr_reader",
-            name="PaddleOCR PP-OCRv4 Reader",
+            name="PP-OCRv4 Text Reader",
             component_type=ComponentType.OCR,
             supported_categories=[
                 TaskCategory.DOCUMENT_READING,
@@ -71,8 +70,8 @@ def _default_components() -> List[ModelComponent]:
             availability_status=AvailabilityStatus.EXECUTABLE,
             execution_method="rapidocr_onnxruntime_ppocr",
             documentation_note=(
-                "Active Day 2: PP-OCR ONNX text detection and recognition via "
-                "rapidocr-onnxruntime (Python 3.14 macOS arm64 compatible)."
+                "PP-OCR ONNX text detection and recognition engine via "
+                "rapidocr-onnxruntime for labels, signage, and documents."
             ),
         ),
         ModelComponent(
@@ -91,8 +90,8 @@ def _default_components() -> List[ModelComponent]:
             availability_status=AvailabilityStatus.EXECUTABLE,
             execution_method="vlm_api_with_local_evidence_fallback",
             documentation_note=(
-                "Active Day 3: supports free-tier Gemini/OpenRouter VLM APIs with automatic "
-                "fallback to local Evidence-Grounded Assistive Synthesizer when offline or keyless."
+                "Multimodal contextual reasoner supporting Gemini/OpenRouter APIs with "
+                "automatic deterministic fallback to local Evidence-Grounded Assistive Synthesizer."
             ),
         ),
         ModelComponent(
@@ -112,8 +111,8 @@ def _default_components() -> List[ModelComponent]:
             availability_status=AvailabilityStatus.EXECUTABLE,
             execution_method="in_process_python",
             documentation_note=(
-                "Active Day 1 rule-based verifier validating capability coverage, "
-                "budget constraints, and high-risk safety gate compliance."
+                "Rule-based verification engine validating capability coverage, "
+                "compute budget constraints, and high-risk safety gate compliance."
             ),
         ),
     ]

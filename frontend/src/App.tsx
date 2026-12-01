@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
+  Boxes,
+  Cpu,
   Eye,
+  History,
   RefreshCw,
-  Route,
   ServerCrash,
-  SlidersHorizontal,
+  Volume2,
 } from "lucide-react";
 import { api, API_BASE_URL } from "./api/client";
+import { A11yLogo } from "./components/A11yLogo";
 import { BenchmarkLabPanel } from "./components/BenchmarkLabPanel";
-import { ComplexityRiskPanel } from "./components/ComplexityRiskPanel";
 import { ExecutionGraphPanel } from "./components/ExecutionGraphPanel";
 import { HistoryMetricsPanel } from "./components/HistoryMetricsPanel";
 import { ModelRegistryPanel } from "./components/ModelRegistryPanel";
@@ -23,14 +25,15 @@ import type {
   TaskRequestPayload,
 } from "./types/a11yroute";
 
-type ActiveTab = "workspace" | "benchmark";
+type ActiveTab = "studio" | "benchmark" | "registry" | "logs";
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("workspace");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("studio");
   const [highContrast, setHighContrast] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
-    return localStorage.getItem("a11yroute_high_contrast") === "true";
+    return localStorage.getItem("a11yroute_high_contrast_v2") === "true";
   });
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>("");
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -51,7 +54,7 @@ export function App() {
     } else {
       root.classList.remove("a11y-high-contrast");
     }
-    localStorage.setItem("a11yroute_high_contrast", String(highContrast));
+    localStorage.setItem("a11yroute_high_contrast_v2", String(highContrast));
   }, [highContrast]);
 
   const loadDashboardData = useCallback(async () => {
@@ -60,7 +63,7 @@ export function App() {
       const [h, m, hist, met] = await Promise.all([
         api.getHealth(),
         api.getModels(),
-        api.getHistory(20),
+        api.getHistory(25),
         api.getMetrics(),
       ]);
       setHealth(h);
@@ -75,13 +78,13 @@ export function App() {
         const latestBench = await api.getLatestBenchmark();
         setBenchmarkReport(latestBench);
       } catch {
-        // Ignore 404 when no benchmark suite has been run yet
+        // No benchmark persisted yet
       }
     } catch (err) {
       setError(
         err instanceof Error
           ? `Backend unreachable at ${API_BASE_URL}: ${err.message}`
-          : "Failed to connect to A11yRoute backend."
+          : "Failed to connect to A11yRoute runtime."
       );
     }
   }, [currentResult]);
@@ -103,26 +106,24 @@ export function App() {
       setCurrentResult(result);
 
       const escalationNote = result.plan.escalated_at_runtime
-        ? "Runtime VLM escalation triggered."
+        ? "Runtime contextual escalation triggered."
         : result.plan.escalation_blocked_by_budget
           ? "Runtime escalation blocked by strict budget."
-          : "Completed on adaptive pathway.";
+          : "Completed on adaptive fast pathway.";
       setLiveAnnouncement(
         `Routed to ${result.plan.pathway_name} in ${result.actual_total_latency_ms.toFixed(1)} milliseconds. ${escalationNote} ${result.assistive_response || ""}`
       );
 
       const [h, hist, met] = await Promise.all([
         api.getHealth(),
-        api.getHistory(20),
+        api.getHistory(25),
         api.getMetrics(),
       ]);
       setHealth(h);
       setHistory(hist);
       setMetrics(met);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to route submitted task."
-      );
+      setError(err instanceof Error ? err.message : "Failed to execute task.");
     } finally {
       setIsSubmitting(false);
     }
@@ -136,149 +137,191 @@ export function App() {
       const report = await api.runBenchmarkSuite();
       setBenchmarkReport(report);
       setLiveAnnouncement(
-        `Benchmark suite complete across ${report.aggregate.total_scenarios} scenarios. Adaptive pipeline saved ${report.aggregate.avg_cost_savings_pct}% compute cost and ${report.aggregate.avg_latency_savings_pct}% latency with ${report.aggregate.safety_gate_compliance_rate_pct}% safety gate compliance.`
+        `Benchmark complete across ${report.aggregate.total_scenarios} scenarios. Saved ${report.aggregate.avg_cost_savings_pct}% compute cost and ${report.aggregate.avg_latency_savings_pct}% latency.`
       );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to run benchmark suite."
-      );
+      setError(err instanceof Error ? err.message : "Failed to run benchmark suite.");
     } finally {
       setIsRunningBenchmark(false);
     }
   };
 
+  const handleSelectLogEntry = (item: TaskExecutionResponse) => {
+    setCurrentResult(item);
+    setActiveTab("studio");
+  };
+
   return (
-    <div className={`min-h-screen bg-slate-950 text-slate-100 ${highContrast ? "a11y-high-contrast" : ""}`}>
-      {/* Screen-reader live region for routing & assistive announcements */}
+    <div className="studio-bg min-h-screen text-slate-100">
+      {/* Screen-reader live region */}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
 
-      {/* Skip Link for Keyboard Navigation */}
+      {/* Keyboard skip link */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-cyan-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-cyan-500 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-950"
       >
         Skip to main content
       </a>
 
-      {/* Top Infrastructure Bar */}
-      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+      {/* Top Glass Header Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#060911]/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          {/* Brand Emblem + Wordmark */}
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/15 text-cyan-300">
-              <Route className="h-5 w-5" aria-hidden="true" />
-            </div>
+            <A11yLogo className="h-9 w-9 shrink-0" />
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-white">
+                <h1 className="text-base font-bold tracking-tight text-white">
                   A11yRoute
                 </h1>
-                <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-cyan-300">
-                  SNH-AI-02 · NeuroRoute
+                <span className="hidden rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-cyan-300 sm:inline-block">
+                  v{health?.version || "0.3.0"}
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                Adaptive AI Inference Orchestrator for Assistive Technology · Day 4 Benchmark &amp; A11y Polish
+              <p className="text-[11px] text-slate-400">
+                Adaptive Multimodal Intelligence Runtime for Assistive Wearables
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Tab Switcher */}
-            <nav
-              role="tablist"
-              aria-label="Dashboard sections"
-              className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-1"
-            >
-              <button
-                role="tab"
-                type="button"
-                aria-selected={activeTab === "workspace"}
-                onClick={() => setActiveTab("workspace")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
-                  activeTab === "workspace"
-                    ? "bg-cyan-600 text-white"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                Live Routing
-              </button>
-              <button
-                role="tab"
-                type="button"
-                aria-selected={activeTab === "benchmark"}
-                onClick={() => setActiveTab("benchmark")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
-                  activeTab === "benchmark"
-                    ? "bg-cyan-600 text-white"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                Benchmark Lab
-              </button>
-            </nav>
+          {/* Segmented Navigation Tabs */}
+          <nav
+            role="tablist"
+            aria-label="Command center views"
+            className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-800/90 bg-slate-950/80 p-1"
+          >
+            {(
+              [
+                { id: "studio", label: "Neural Studio", icon: Cpu },
+                { id: "benchmark", label: "Benchmark Lab", icon: BarChart3 },
+                { id: "registry", label: "Model Registry", icon: Boxes },
+                { id: "logs", label: "Execution Logs", icon: History },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                    selected
+                      ? "bg-gradient-to-r from-cyan-500/90 to-emerald-500/90 font-semibold text-slate-950 shadow"
+                      : "text-slate-300 hover:bg-slate-900 hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
 
-            {/* High-Contrast / Large-Text Accessibility Toggle */}
-            <button
-              type="button"
-              aria-pressed={highContrast}
-              onClick={() => setHighContrast((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                highContrast
-                  ? "border-yellow-300 bg-yellow-300/20 text-yellow-200"
-                  : "border-slate-700 bg-slate-900 text-slate-200 hover:border-cyan-500/50"
+          {/* Right Runtime Indicators & Controls */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Voice Status Indicator */}
+            <div
+              className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] xl:inline-flex ${
+                isSpeaking
+                  ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200"
+                  : "border-slate-800 bg-slate-950/80 text-slate-400"
               }`}
             >
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-              {highContrast ? "High Contrast: ON" : "High Contrast"}
-            </button>
+              <Volume2 className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+              <span>{isSpeaking ? "Voice Active" : "Voice Ready"}</span>
+            </div>
 
-            <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  health?.status === "healthy" ? "bg-emerald-400" : "bg-rose-500"
-                }`}
-              />
-              <span className="font-medium text-slate-200">
-                {health
-                  ? `API Healthy · v${health.version}`
-                  : "Backend Disconnected"}
+            {/* Live Runtime Status Pill */}
+            <div className="flex items-center gap-2 rounded-full border border-slate-800 bg-slate-950/80 px-3 py-1 text-[11px]">
+              <span className="relative flex h-2 w-2">
+                {health?.status === "healthy" && (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                )}
+                <span
+                  className={`relative inline-flex h-2 w-2 rounded-full ${
+                    health?.status === "healthy" ? "bg-emerald-400" : "bg-rose-500"
+                  }`}
+                />
               </span>
-              {health && (
-                <span className="hidden font-mono text-[11px] text-slate-400 sm:inline">
-                  ({health.executable_components} exec / {health.configured_components} cfg)
+              <span className="font-medium text-slate-200">
+                {health ? "Runtime Online" : "Offline"}
+              </span>
+              {currentResult && (
+                <span className="hidden font-mono text-[10px] text-cyan-300 sm:inline">
+                  {currentResult.actual_total_latency_ms.toFixed(0)} ms
                 </span>
               )}
             </div>
 
+            {/* Accessibility Mode Toggle */}
+            <button
+              type="button"
+              aria-pressed={highContrast}
+              onClick={() => setHighContrast((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                highContrast
+                  ? "border-yellow-300 bg-yellow-300/20 text-yellow-200"
+                  : "border-slate-800 bg-slate-950/80 text-slate-300 hover:border-cyan-500/50 hover:text-white"
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {highContrast ? "High Contrast: ON" : "Accessibility"}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={loadDashboardData}
-              aria-label="Refresh dashboard telemetry"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300"
+              aria-label="Refresh runtime telemetry"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-800 bg-slate-950/80 p-1.5 text-slate-300 transition hover:border-cyan-500/50 hover:text-cyan-300"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Refresh
             </button>
           </div>
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+      <main id="main-content" className="mx-auto max-w-[1400px] px-4 py-5 sm:px-6">
         {error && (
           <div
             role="alert"
-            className="flex items-center gap-2.5 rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-200"
+            className="mb-4 flex items-center gap-2.5 rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-200"
           >
             <ServerCrash className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
             <span>{error}</span>
           </div>
         )}
 
-        {activeTab === "benchmark" ? (
+        {activeTab === "studio" && (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Zone 1: Left ~38% (5/12 cols) Multimodal Input & Constraint Console */}
+            <div className="lg:col-span-5 xl:col-span-4">
+              <TaskSubmitPanel
+                onSubmit={handleRouteTask}
+                isSubmitting={isSubmitting}
+                activeResult={currentResult}
+              />
+            </div>
+
+            {/* Zone 2: Right ~62% (7/12 cols) Live Execution Pipeline & Assistive Output */}
+            <div className="lg:col-span-7 xl:col-span-8">
+              <ExecutionGraphPanel
+                result={currentResult}
+                isSubmitting={isSubmitting}
+                onSpeechStateChange={setIsSpeaking}
+              />
+            </div>
+          </div>
+        )}
+
+        {activeTab === "benchmark" && (
           <BenchmarkLabPanel
             report={benchmarkReport}
             isRunning={isRunningBenchmark}
@@ -286,32 +329,17 @@ export function App() {
             exportJsonUrl={api.getBenchmarkExportUrl("json")}
             exportCsvUrl={api.getBenchmarkExportUrl("csv")}
           />
-        ) : (
-          <>
-            {/* Top Row: Task Input + Complexity/Risk Breakdown */}
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-              <div className="lg:col-span-5">
-                <TaskSubmitPanel onSubmit={handleRouteTask} isSubmitting={isSubmitting} />
-              </div>
-              <div className="lg:col-span-7">
-                <ComplexityRiskPanel result={currentResult} />
-              </div>
-            </div>
+        )}
 
-            {/* Execution Plan DAG, Assistive Card & Rationale */}
-            <ExecutionGraphPanel result={currentResult} />
+        {activeTab === "registry" && <ModelRegistryPanel models={models} />}
 
-            {/* Model Registry */}
-            <ModelRegistryPanel models={models} />
-
-            {/* Live Metrics & History */}
-            <HistoryMetricsPanel
-              metrics={metrics}
-              history={history}
-              selectedTaskId={currentResult?.task_id}
-              onSelectHistory={(item) => setCurrentResult(item)}
-            />
-          </>
+        {activeTab === "logs" && (
+          <HistoryMetricsPanel
+            metrics={metrics}
+            history={history}
+            selectedTaskId={currentResult?.task_id}
+            onSelectHistory={handleSelectLogEntry}
+          />
         )}
       </main>
     </div>
