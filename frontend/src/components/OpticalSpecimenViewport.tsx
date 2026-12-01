@@ -198,7 +198,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
       {/* Clean Toggle: Upload Image | Live Webcam */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div
-          className="inline-flex rounded-xl border border-white/[0.08] bg-[#090A0F] p-1"
+          className="inline-flex rounded-xl border border-white/[0.08] bg-[#08090D] p-1"
           role="tablist"
           aria-label="Camera input source"
         >
@@ -207,7 +207,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
             type="button"
             aria-selected={plateMode === "static"}
             onClick={() => onChangePlateMode("static")}
-            className={`rounded-lg px-3 py-1.5 font-sans text-xs font-semibold transition ${
+            className={`rounded-lg px-3 py-1.5 font-sans text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
               plateMode === "static"
                 ? "bg-emerald-500 text-slate-950"
                 : "text-slate-400 hover:text-white"
@@ -220,7 +220,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
             type="button"
             aria-selected={plateMode === "webcam"}
             onClick={() => onChangePlateMode("webcam")}
-            className={`rounded-lg px-3 py-1.5 font-sans text-xs font-semibold transition ${
+            className={`rounded-lg px-3 py-1.5 font-sans text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
               plateMode === "webcam"
                 ? "bg-emerald-500 text-slate-950"
                 : "text-slate-400 hover:text-white"
@@ -234,7 +234,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-sans text-xs font-medium text-slate-200 transition hover:bg-white/10"
+            className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-sans text-xs font-medium text-slate-200 transition-all duration-150 hover:border-white/25 hover:bg-white/10 active:scale-[0.98]"
           >
             {imageFile ? "Change Image" : "Browse File"}
           </button>
@@ -264,11 +264,11 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
         className={`relative aspect-[4/3] w-full overflow-hidden rounded-xl border transition ${
           isDragging
             ? "border-emerald-400 bg-emerald-500/10"
-            : "border-white/10 bg-[#090A0F]"
+            : "border-white/10 bg-[#08090D]"
         }`}
       >
         {plateMode === "webcam" ? (
-          <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#090A0F]">
+          <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#08090D]">
             {cameraError ? (
               <div className="p-6 text-center">
                 <p className="font-sans text-sm font-semibold text-white">
@@ -278,14 +278,14 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
                 <button
                   type="button"
                   onClick={() => onChangePlateMode("static")}
-                  className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950"
+                  className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.98]"
                 >
                   Switch to Upload Image
                 </button>
               </div>
             ) : (
               <div className="relative flex h-full w-full items-center justify-center">
-                <div className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-[#090A0F]/85 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-emerald-400 backdrop-blur-md">
+                <div className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-[#08090D]/85 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-emerald-400 backdrop-blur-md">
                   <span
                     className={`inline-block h-2 w-2 rounded-full bg-rose-500 ${
                       streamActive && !streamPaused ? "animate-pulse" : ""
@@ -366,7 +366,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
             )}
           </div>
         ) : previewUrl && imageFile ? (
-          <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#090A0F]">
+          <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#08090D]">
             <img
               src={previewUrl}
               alt={`Camera preview: ${imageFile.name}`}
@@ -386,7 +386,6 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
                 className="pointer-events-none absolute inset-0 h-full w-full"
                 aria-label="Detected hazards and text regions"
               >
-                {/* Coral Red (#F43F5E) hazard / object detections */}
                 {(overlayMode === "all" || overlayMode === "yolo") &&
                   yoloBoxes.map((det, idx) => {
                     const [x1, y1, x2, y2] = det.bbox;
@@ -434,7 +433,6 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
                     );
                   })}
 
-                {/* Warm Amber (#F59E0B) OCR regions */}
                 {(overlayMode === "all" || overlayMode === "ocr") &&
                   ocrBoxes.map((line, idx) => {
                     const [x1, y1, x2, y2] = line.bbox;
@@ -469,7 +467,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+              className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.98]"
             >
               Choose Image
             </button>
@@ -497,7 +495,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
                 key={mode}
                 type="button"
                 onClick={() => setOverlayMode(mode)}
-                className={`rounded-md px-2 py-0.5 transition ${
+                className={`rounded-md px-2 py-0.5 transition-all duration-150 active:scale-[0.98] ${
                   overlayMode === mode
                     ? "bg-white/10 font-semibold text-white"
                     : "hover:text-white"
@@ -512,7 +510,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
 
       {/* Live Webcam Cadence Bar */}
       {plateMode === "webcam" && streamActive && !cameraError && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#090A0F] px-3 py-2 font-mono text-[11px]">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#08090D] px-3 py-2 font-mono text-[11px]">
           <div className="flex items-center gap-1.5">
             <span className="text-slate-400">RATE:</span>
             {[
@@ -524,7 +522,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
                 key={opt.label}
                 type="button"
                 onClick={() => setIntervalMs(opt.ms)}
-                className={`rounded-lg px-2 py-1 transition ${
+                className={`rounded-lg px-2 py-1 transition-all duration-150 active:scale-[0.98] ${
                   intervalMs === opt.ms
                     ? "bg-emerald-500 font-semibold text-slate-950"
                     : "bg-white/5 text-slate-300 hover:text-white"
@@ -539,7 +537,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
             <button
               type="button"
               onClick={() => setStreamPaused((p) => !p)}
-              className="rounded-lg bg-white/5 px-2.5 py-1 text-slate-300 hover:text-white"
+              className="rounded-lg bg-white/5 px-2.5 py-1 text-slate-300 transition-all duration-150 hover:text-white active:scale-[0.98]"
             >
               {streamPaused ? "Resume" : "Pause"}
             </button>
@@ -547,7 +545,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
               type="button"
               onClick={captureAndDispatchFrame}
               disabled={isSubmitting}
-              className="rounded-lg bg-emerald-500 px-3 py-1 font-semibold text-slate-950 disabled:opacity-40"
+              className="rounded-lg bg-emerald-500 px-3 py-1 font-semibold text-slate-950 transition-all duration-150 active:scale-[0.98] disabled:opacity-40"
             >
               Snap Now
             </button>

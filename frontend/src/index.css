@@ -5,13 +5,13 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: #090a0f;
+    background-color: #08090d;
     color: #f8fafc;
     font-family: "Geist", -apple-system, sans-serif;
   }
 
   body {
-    background-color: #090a0f;
+    background-color: #08090d;
     background-image: radial-gradient(
       ellipse at top,
       rgba(16, 185, 129, 0.12),

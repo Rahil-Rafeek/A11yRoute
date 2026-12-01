@@ -154,13 +154,12 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
               spec.id === "vlm_contextual_reasoner" && hasResult && !isSkipped;
 
             let cardClasses =
-              "border-white/[0.08] bg-[#090A0F] text-white";
-            let pillClasses =
-              "bg-white/5 text-slate-400";
+              "border-white/[0.08] bg-[#08090D] text-white";
+            let pillClasses = "bg-white/5 text-slate-400";
             let pillText = `STANDBY · ${spec.baselineMsLabel}`;
 
             if (isSkipped) {
-              cardClasses = "border-white/[0.05] bg-[#090A0F]/60 opacity-55";
+              cardClasses = "border-white/[0.05] bg-[#08090D]/60 opacity-55";
               pillClasses = "bg-white/5 text-slate-400";
               pillText = "SKIPPED";
             } else if (isBlocked) {
@@ -251,31 +250,53 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
         </div>
       </div>
 
-      {/* Collapsible Developer JSON Trace Toggle */}
-      <div className="mt-5 border-t border-white/[0.08] pt-3">
+      {/* Prominent Touchable Pill Button -> Slide-Down Telemetry Drawer */}
+      <div className="mt-5 border-t border-white/[0.08] pt-4">
         <button
           type="button"
           onClick={() => setShowDeveloperTrace((v) => !v)}
-          className="flex w-full items-center justify-between font-mono text-[11px] uppercase tracking-wider text-slate-400 hover:text-white"
+          aria-expanded={showDeveloperTrace}
+          className="flex w-full items-center justify-between rounded-full border border-white/15 bg-white/5 px-4 py-2 font-mono text-xs font-medium text-white transition-all duration-150 hover:border-white/25 hover:bg-white/10 active:scale-[0.98]"
         >
-          <span>Developer JSON Trace</span>
-          <span>{showDeveloperTrace ? "Hide −" : "Expand +"}</span>
+          <span>Inspect Execution Trace &amp; JSON</span>
+          <span className="text-emerald-400">
+            {showDeveloperTrace ? "Close ▲" : "Open ▼"}
+          </span>
         </button>
 
         {showDeveloperTrace && (
-          <div className="mt-3 space-y-3 rounded-xl border border-white/[0.08] bg-[#090A0F] p-3.5 text-xs">
+          <div className="animate-fade-slide-up mt-3 space-y-3 rounded-xl border border-white/[0.08] bg-[#08090D] p-3.5 text-xs">
             {!result ? (
               <p className="font-mono text-[11px] text-slate-400">
-                No trace recorded yet.
+                No execution trace recorded yet. Run a scenario first.
               </p>
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2 font-mono text-[11px] text-slate-400">
                   <span>PATHWAY: {result.plan.pathway_id}</span>
                   <span className="text-emerald-400">
-                    {result.actual_total_latency_ms.toFixed(1)} ms
+                    {result.actual_total_latency_ms.toFixed(1)} ms total
                   </span>
                 </div>
+
+                {/* Routing Graph Edges */}
+                {result.plan.edges.length > 0 && (
+                  <div className="border-b border-white/[0.08] pb-2.5">
+                    <div className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                      Graph Edges
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                      {result.plan.edges.map((edge, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded-lg border border-white/10 bg-[#11131A] px-2 py-0.5 text-slate-300"
+                        >
+                          {edge.source} → {edge.target}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="divide-y divide-white/[0.06]">
                   {result.execution_stages.map((stage) => {
@@ -289,7 +310,7 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
                               prev === stage.component_id ? null : stage.component_id
                             )
                           }
-                          className="flex w-full items-center justify-between gap-2 text-left font-mono text-[11px]"
+                          className="flex w-full items-center justify-between gap-2 text-left font-mono text-[11px] transition active:scale-[0.99]"
                         >
                           <span className="font-medium text-white">
                             {stage.component_id}

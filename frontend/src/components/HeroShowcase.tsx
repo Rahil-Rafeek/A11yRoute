@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 
+export type AppSection = "overview" | "router" | "benchmarks" | "architecture";
+
 interface HeroSceneSpec {
   id: string;
   tag: string;
@@ -8,7 +10,7 @@ interface HeroSceneSpec {
   imageUrl: string;
   badgeText: string;
   badgeTone: "emerald" | "coral" | "amber";
-  hudOverlay: "crosswalk" | "medicine" | "low_battery";
+  hudOverlay: "crosswalk" | "medicine" | "low_battery" | "exit_sign" | "crowded";
   latencyLabel: string;
   savingsLabel: string;
 }
@@ -16,9 +18,10 @@ interface HeroSceneSpec {
 const HERO_SCENES: HeroSceneSpec[] = [
   {
     id: "street_crosswalk",
-    tag: "Scene 01 — Street Crosswalk",
-    title: "Urgent Obstacles Handled on Device",
-    caption: "Street bus & pedestrians detected instantly by local YOLOv8n without waiting for a cloud round-trip.",
+    tag: "01 · Street Crosswalk",
+    title: "YOLOv8n Fast Local Hazard Detection",
+    caption:
+      "Street bus and pedestrians detected instantly on device without waiting for a slow cloud round-trip.",
     imageUrl: "/samples/street_bus.jpg",
     badgeText: "Local YOLOv8n · 42ms · Cloud VLM Skipped (Battery Saved)",
     badgeTone: "emerald",
@@ -28,9 +31,10 @@ const HERO_SCENES: HeroSceneSpec[] = [
   },
   {
     id: "medicine_dosage",
-    tag: "Scene 02 — Medicine Dosage Label",
-    title: "Closed-Loop Confidence Escalation",
-    caption: "OCR checks label text locally first and auto-escalates to Cloud VLM only when confidence dips.",
+    tag: "02 · Medicine Dosage Label",
+    title: "PP-OCRv4 + Low-Confidence VLM Escalation",
+    caption:
+      "OCR reads dosage text locally first and auto-escalates to Cloud VLM only when confidence drops below threshold.",
     imageUrl: "/samples/medicine_label.png",
     badgeText: "Low Confidence Detected → Auto-Escalated to Cloud VLM",
     badgeTone: "coral",
@@ -40,9 +44,10 @@ const HERO_SCENES: HeroSceneSpec[] = [
   },
   {
     id: "low_battery_mode",
-    tag: "Scene 03 — Low-Battery Mode",
-    title: "Strict Power Envelope Enforcement",
-    caption: "When wearable battery drops, heavy models are pruned cleanly with explicit safety uncertainty alerts.",
+    tag: "03 · Low-Battery Mode",
+    title: "Strict 250ms Budget Pruning",
+    caption:
+      "Under strict battery-saver budgets, heavy cloud stages are pruned while flagging uncertainty clearly to the wearer.",
     imageUrl: "/samples/blurry_dark_frame.png",
     badgeText: "Budget Gate Active · Heavy Cloud Models Pruned",
     badgeTone: "amber",
@@ -50,9 +55,41 @@ const HERO_SCENES: HeroSceneSpec[] = [
     latencyLabel: "< 250 ms cap",
     savingsLabel: "Cloud Pruned",
   },
+  {
+    id: "exit_sign",
+    tag: "04 · Emergency Exit Sign",
+    title: "YOLOv8n + PP-OCRv4 Local Cascade",
+    caption:
+      "Combines spatial doorway detection with optical sign reading locally while still avoiding heavy Cloud VLM calls.",
+    imageUrl: "/samples/exit_door_scene.jpg",
+    badgeText: "Detect + Read Local Cascade · Cloud VLM Skipped",
+    badgeTone: "emerald",
+    hudOverlay: "exit_sign",
+    latencyLabel: "~90 ms local",
+    savingsLabel: "62% cost saved",
+  },
+  {
+    id: "crowded_unclear",
+    tag: "05 · Crowded / Unclear Scene",
+    title: "Full Multimodal Reasoning & Verification",
+    caption:
+      "Complex high-risk scenes activate local perception + Cloud VLM + Safety Policy Verifier to guarantee reliable guidance.",
+    imageUrl: "/samples/blurry_dark_frame.png",
+    badgeText: "High Complexity → Full Multimodal Safety Cascade",
+    badgeTone: "coral",
+    hudOverlay: "crowded",
+    latencyLabel: "Safety Verified",
+    savingsLabel: "Full Audit",
+  },
 ];
 
-export const HeroShowcase: React.FC = () => {
+interface HeroShowcaseProps {
+  onNavigateSection: (section: AppSection) => void;
+}
+
+export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
+  onNavigateSection,
+}) => {
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
@@ -73,21 +110,15 @@ export const HeroShowcase: React.FC = () => {
 
   return (
     <section
-      id="overview"
       aria-labelledby="hero-headline"
-      className="mx-auto max-w-7xl px-4 pb-16 pt-10 sm:px-6 lg:px-8 lg:pt-14"
+      className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16"
     >
       <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-        {/* Left Column: Value Proposition & Track Alignment */}
+        {/* Left Column: Value Proposition */}
         <div className="lg:col-span-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-emerald-400">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            SNH-AI-02 · SELF-OPTIMIZING AI INFERENCE ARCHITECTURE
-          </div>
-
           <h1
             id="hero-headline"
-            className="mt-5 font-sans text-4xl font-bold tracking-tight text-white md:text-5xl md:leading-[1.1]"
+            className="font-sans text-4xl font-bold tracking-tight text-white md:text-5xl md:leading-[1.1]"
           >
             Smart AI Routing for Assistive Wearables.
           </h1>
@@ -101,18 +132,20 @@ export const HeroShowcase: React.FC = () => {
 
           {/* 2 Clear Action Buttons */}
           <div className="mt-8 flex flex-wrap items-center gap-4">
-            <a
-              href="#live-router"
+            <button
+              type="button"
+              onClick={() => onNavigateSection("router")}
               className="inline-flex items-center justify-center rounded-xl bg-emerald-500 px-6 py-3.5 font-sans text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
             >
-              Try Live Interactive Router ↓
-            </a>
-            <a
-              href="#benchmarks"
+              Try Live Interactive Router →
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateSection("benchmarks")}
               className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/5 px-6 py-3.5 font-sans text-sm font-semibold text-white transition hover:bg-white/10"
             >
-              View Benchmark Proof ↓
-            </a>
+              View Benchmark Proof →
+            </button>
           </div>
 
           {/* 3 Clean Proof Pills */}
@@ -129,10 +162,9 @@ export const HeroShowcase: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Column: Animated Visual Scene Previewer with Smooth Transitions */}
+        {/* Right Column: Animated Visual Scene Previewer (5 Clickable Scenes) */}
         <div className="lg:col-span-6">
           <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 shadow-2xl shadow-black/50 transition-all duration-500">
-            {/* Top Header */}
             <div className="mb-4 flex items-center justify-between gap-2">
               <div>
                 <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-emerald-400">
@@ -143,26 +175,22 @@ export const HeroShowcase: React.FC = () => {
                 </h2>
               </div>
 
-              <div className="flex items-center gap-2 font-mono text-[11px]">
-                <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-slate-200">
-                  {activeScene.latencyLabel}
-                </span>
-              </div>
+              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-slate-200">
+                {activeScene.latencyLabel}
+              </span>
             </div>
 
-            {/* Scene Preview Viewport with SVG HUD Overlay */}
             <div
               key={activeScene.id}
-              className="animate-fade-slide-up relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-white/10 bg-[#090A0F]"
+              className="animate-fade-slide-up relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-white/10 bg-[#08090D]"
             >
               <img
                 src={activeScene.imageUrl}
                 alt={activeScene.tag}
                 className="h-full w-full object-cover opacity-90 transition-all duration-500"
               />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090A0F]/90 via-transparent to-[#090A0F]/30" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08090D]/90 via-transparent to-[#08090D]/30" />
 
-              {/* Crisp Scene-Specific SVG HUD */}
               {activeScene.hudOverlay === "crosswalk" && (
                 <svg
                   viewBox="0 0 640 400"
@@ -204,7 +232,7 @@ export const HeroShowcase: React.FC = () => {
                   <text
                     x="423"
                     y="141"
-                    fill="#090A0F"
+                    fill="#08090D"
                     fontSize="11"
                     fontWeight="700"
                     fontFamily="Geist Mono, monospace"
@@ -235,7 +263,7 @@ export const HeroShowcase: React.FC = () => {
                   <text
                     x="120"
                     y="74"
-                    fill="#090A0F"
+                    fill="#08090D"
                     fontSize="11"
                     fontWeight="700"
                     fontFamily="Geist Mono, monospace"
@@ -268,7 +296,7 @@ export const HeroShowcase: React.FC = () => {
                     width="544"
                     height="312"
                     rx="10"
-                    fill="rgba(16, 185, 129, 0.06)"
+                    fill="rgba(245, 158, 11, 0.06)"
                     stroke="#F59E0B"
                     strokeWidth="2"
                     strokeDasharray="6 6"
@@ -277,7 +305,7 @@ export const HeroShowcase: React.FC = () => {
                   <text
                     x="80"
                     y="81"
-                    fill="#090A0F"
+                    fill="#08090D"
                     fontSize="11.5"
                     fontWeight="700"
                     fontFamily="Geist Mono, monospace"
@@ -293,31 +321,111 @@ export const HeroShowcase: React.FC = () => {
                     fontWeight="600"
                     fontFamily="Geist Mono, monospace"
                   >
-                    CLOUD VLM PRUNED · 0.0 CLOUD CALLS
+                    CLOUD VLM PRUNED · 0 CLOUD CALLS
                   </text>
                 </svg>
               )}
 
-              {/* Bottom Status Badge */}
+              {activeScene.hudOverlay === "exit_sign" && (
+                <svg
+                  viewBox="0 0 640 400"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="210"
+                    y="45"
+                    width="150"
+                    height="65"
+                    rx="6"
+                    fill="rgba(245, 158, 11, 0.14)"
+                    stroke="#F59E0B"
+                    strokeWidth="2.5"
+                  />
+                  <rect x="210" y="21" width="142" height="22" rx="4" fill="#F59E0B" />
+                  <text
+                    x="218"
+                    y="36"
+                    fill="#08090D"
+                    fontSize="11"
+                    fontWeight="700"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    OCR: EXIT SIGN
+                  </text>
+                  <rect
+                    x="245"
+                    y="128"
+                    width="115"
+                    height="195"
+                    rx="8"
+                    fill="rgba(16, 185, 129, 0.12)"
+                    stroke="#10B981"
+                    strokeWidth="2.5"
+                  />
+                  <rect x="245" y="104" width="118" height="22" rx="4" fill="#10B981" />
+                  <text
+                    x="253"
+                    y="119"
+                    fill="#08090D"
+                    fontSize="11"
+                    fontWeight="700"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    DOOR / PERSON
+                  </text>
+                </svg>
+              )}
+
+              {activeScene.hudOverlay === "crowded" && (
+                <svg
+                  viewBox="0 0 640 400"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="48"
+                    y="44"
+                    width="544"
+                    height="312"
+                    rx="10"
+                    fill="rgba(244, 63, 94, 0.10)"
+                    stroke="#F43F5E"
+                    strokeWidth="2.5"
+                  />
+                  <rect x="68" y="64" width="285" height="26" rx="6" fill="#F43F5E" />
+                  <text
+                    x="80"
+                    y="81"
+                    fill="#FFFFFF"
+                    fontSize="11.5"
+                    fontWeight="700"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    FULL SAFETY CASCADE + VERIFIER
+                  </text>
+                </svg>
+              )}
+
               <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2">
                 <span
                   className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-medium backdrop-blur-md ${badgeStyles}`}
                 >
                   {activeScene.badgeText}
                 </span>
-                <span className="rounded-lg border border-white/10 bg-[#090A0F]/80 px-2.5 py-1.5 font-mono text-[11px] text-slate-300 backdrop-blur-md">
+                <span className="rounded-lg border border-white/10 bg-[#08090D]/80 px-2.5 py-1.5 font-mono text-[11px] text-slate-300 backdrop-blur-md">
                   {activeScene.savingsLabel}
                 </span>
               </div>
             </div>
 
-            {/* Caption + Clickable Scene Switcher Dots */}
+            {/* Caption + 5 Clickable Scene Dots */}
             <div className="mt-4 flex items-center justify-between gap-4">
               <p className="text-xs leading-relaxed text-slate-400">
                 {activeScene.caption}
               </p>
 
-              <div className="flex shrink-0 items-center gap-2" role="tablist" aria-label="Showcase scenes">
+              <div className="flex shrink-0 items-center gap-2" role="tablist" aria-label="5 Showcase Scenes">
                 {HERO_SCENES.map((scene, idx) => {
                   const selected = idx === activeIndex;
                   return (

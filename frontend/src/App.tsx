@@ -4,13 +4,14 @@ import { A11yLogo } from "./components/A11yLogo";
 import { ArchitecturePipelineBar } from "./components/ArchitecturePipelineBar";
 import { AudioSavingsPanel } from "./components/AudioSavingsPanel";
 import { BenchmarkLabPanel } from "./components/BenchmarkLabPanel";
-import { HeroShowcase } from "./components/HeroShowcase";
+import { type AppSection, HeroShowcase } from "./components/HeroShowcase";
 import { HistoryMetricsPanel } from "./components/HistoryMetricsPanel";
 import { ModelRegistryPanel } from "./components/ModelRegistryPanel";
 import {
   OpticalSpecimenViewport,
   type PlateMode,
 } from "./components/OpticalSpecimenViewport";
+import { QuickTryDock } from "./components/QuickTryDock";
 import { RoutingLedgerPanel } from "./components/RoutingLedgerPanel";
 import {
   JUDGE_SCENARIOS,
@@ -20,21 +21,34 @@ import {
 } from "./components/TaskSubmitPanel";
 import type {
   BenchmarkRunReport,
-  HealthResponse,
   ModelComponent,
   SystemMetrics,
   TaskExecutionResponse,
   TaskRequestPayload,
 } from "./types/a11yroute";
+import { formatHumanSpokenGuidance } from "./utils/speechGuidance";
 
 const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
+const NAV_ITEMS: Array<{ id: AppSection; label: string }> = [
+  { id: "overview", label: "Overview" },
+  { id: "router", label: "Live Router" },
+  { id: "benchmarks", label: "Benchmark Proof" },
+  { id: "architecture", label: "5-Model Architecture" },
+];
+
 export function App() {
+  const [activeSection, setActiveSection] = useState<AppSection>("overview");
+  const [activeScenarioId, setActiveScenarioId] = useState<string>("street_crosswalk");
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>("");
 
-  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const lastSpokenTaskIdRef = useRef<string | null>(null);
+  const speechSupported =
+    typeof window !== "undefined" && "speechSynthesis" in window;
+
   const [models, setModels] = useState<ModelComponent[]>([]);
   const [history, setHistory] = useState<TaskExecutionResponse[]>([]);
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
@@ -56,6 +70,59 @@ export function App() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRunningBenchmark, setIsRunningBenchmark] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const navigateToSection = useCallback((section: AppSection) => {
+    setActiveSection(section);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const speakText = useCallback(
+    (text: string, warnings: string[] = []) => {
+      if (!speechSupported || !text) return;
+      window.speechSynthesis.cancel();
+      const spokenText =
+        warnings.length > 0 ? `${text} ${warnings[0]}` : text;
+      const utterance = new SpeechSynthesisUtterance(spokenText);
+      utterance.rate = 1.0;
+      utterance.onend = () => setIsSpeaking(false);
+      utterance.onerror = () => setIsSpeaking(false);
+      setIsSpeaking(true);
+      window.speechSynthesis.speak(utterance);
+    },
+    [speechSupported]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (speechSupported) window.speechSynthesis.cancel();
+    };
+  }, [speechSupported]);
+
+  const humanGuidance = currentResult
+    ? formatHumanSpokenGuidance(currentResult)
+    : null;
+
+  useEffect(() => {
+    if (
+      autoSpeak &&
+      currentResult?.task_id &&
+      currentResult.task_id !== lastSpokenTaskIdRef.current &&
+      humanGuidance
+    ) {
+      lastSpokenTaskIdRef.current = currentResult.task_id;
+      speakText(humanGuidance, currentResult.safety_warnings || []);
+    }
+  }, [autoSpeak, currentResult, humanGuidance, speakText]);
+
+  const handleToggleSpeech = useCallback(() => {
+    if (!speechSupported || !humanGuidance) return;
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      return;
+    }
+    speakText(humanGuidance, currentResult?.safety_warnings || []);
+  }, [speechSupported, humanGuidance, isSpeaking, speakText, currentResult]);
 
   useEffect(() => {
     return () => {
@@ -121,13 +188,12 @@ export function App() {
   const loadDashboardData = useCallback(async () => {
     try {
       setError(null);
-      const [h, m, hist, met] = await Promise.all([
+      const [, m, hist, met] = await Promise.all([
         api.getHealth(),
         api.getModels(),
         api.getHistory(25),
         api.getMetrics(),
       ]);
-      setHealth(h);
       setModels(m);
       setHistory(hist);
       setMetrics(met);
@@ -173,12 +239,10 @@ export function App() {
           `Routed in ${result.actual_total_latency_ms.toFixed(0)} milliseconds. ${escalationNote}`
         );
 
-        const [h, hist, met] = await Promise.all([
-          api.getHealth(),
+        const [hist, met] = await Promise.all([
           api.getHistory(25),
           api.getMetrics(),
         ]);
-        setHealth(h);
         setHistory(hist);
         setMetrics(met);
       } catch (err) {
@@ -198,18 +262,25 @@ export function App() {
     await executeRouteRequest(payload, imageFile);
   };
 
-  const handleRunScenario = async (scenario: JudgeTestScenario) => {
-    if (plateMode !== "webcam") {
+  const handleRunScenario = useCallback(
+    async (scenario: JudgeTestScenario) => {
+      setActiveScenarioId(scenario.id);
+      const nextPayload: TaskRequestPayload = {
+        ...scenario.payload,
+        image_metadata: {
+          low_light: Boolean(scenario.payload.image_metadata?.low_light),
+          motion_blur: Boolean(scenario.payload.image_metadata?.motion_blur),
+          high_clutter: Boolean(scenario.payload.image_metadata?.high_clutter),
+        },
+      };
+      setTaskPayload(nextPayload);
+      setPlateMode("static");
+
       const loadedFile = await fetchSampleFile(scenario.sampleImage);
-      await executeRouteRequest(scenario.payload, loadedFile);
-      return;
-    }
-    if (manualSnapRef.current) {
-      manualSnapRef.current();
-    } else {
-      await executeRouteRequest(scenario.payload, null);
-    }
-  };
+      await executeRouteRequest(nextPayload, loadedFile);
+    },
+    [fetchSampleFile, executeRouteRequest]
+  );
 
   const handleCaptureWebcamFrame = useCallback(
     async (webcamFile: File) => {
@@ -241,11 +312,11 @@ export function App() {
 
   const handleSelectLogEntry = (item: TaskExecutionResponse) => {
     setCurrentResult(item);
-    document.getElementById("live-router")?.scrollIntoView({ behavior: "smooth" });
+    navigateToSection("router");
   };
 
   return (
-    <div className="min-h-screen bg-[#090A0F] text-[#F8FAFC]">
+    <div className="flex min-h-screen flex-col bg-[#08090D] text-[#F8FAFC]">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
@@ -258,17 +329,18 @@ export function App() {
       </a>
 
       {/* Sticky Glass Top Navbar */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#090A0F]/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#08090D]/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
-          <a href="#overview" className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigateToSection("overview")}
+            className="flex items-center gap-3 text-left transition-all duration-150 active:scale-[0.98]"
+          >
             <A11yLogo className="h-9 w-9 shrink-0" />
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-sans text-lg font-bold tracking-tight text-white">
                   A11yRoute
-                </span>
-                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-medium text-emerald-400">
-                  {health ? "API Live" : "Offline"}
                 </span>
                 {isSpeaking && (
                   <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 font-mono text-[10px] font-medium text-rose-400">
@@ -280,31 +352,37 @@ export function App() {
                 Self-Optimizing AI Inference Runtime for Assistive Wearables
               </p>
             </div>
-          </a>
+          </button>
 
           <nav
-            aria-label="Section navigation"
-            className="flex flex-wrap items-center gap-1 sm:gap-2"
+            role="tablist"
+            aria-label="Presentation sections"
+            className="flex flex-wrap items-center gap-1.5"
           >
-            {[
-              { href: "#overview", label: "Overview" },
-              { href: "#live-router", label: "Live Router" },
-              { href: "#benchmarks", label: "Benchmark Proof" },
-              { href: "#models", label: "5-Model Architecture" },
-            ].map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className="rounded-xl px-3 py-1.5 font-sans text-xs font-medium text-slate-300 transition hover:bg-white/5 hover:text-white sm:text-sm"
-              >
-                {item.label}
-              </a>
-            ))}
+            {NAV_ITEMS.map((item) => {
+              const selected = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={selected}
+                  onClick={() => navigateToSection(item.id)}
+                  className={`rounded-xl border px-3.5 py-2 font-sans text-xs font-semibold transition-all duration-150 active:scale-[0.98] sm:text-sm ${
+                    selected
+                      ? "border-emerald-400/50 bg-emerald-500 text-slate-950"
+                      : "border-transparent text-slate-300 hover:border-white/25 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </nav>
         </div>
       </header>
 
-      <main id="main-content">
+      <main id="main-content" className="flex-1">
         {error && (
           <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
             <div
@@ -316,125 +394,217 @@ export function App() {
           </div>
         )}
 
-        {/* HERO SHOWCASE */}
-        <HeroShowcase />
+        <div key={activeSection} className="animate-fade-slide-up">
+          {activeSection === "overview" && (
+            <>
+              <HeroShowcase onNavigateSection={navigateToSection} />
 
-        <div className="mx-auto max-w-7xl border-t border-white/[0.08]" />
+              <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+                <div className="flex justify-end border-t border-white/[0.08] pt-6">
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("router")}
+                    className="rounded-xl border border-white/10 bg-[#11131A] px-5 py-3 font-sans text-sm font-semibold text-white transition-all duration-150 hover:border-white/25 hover:bg-white/5 active:scale-[0.98]"
+                  >
+                    Continue to Live Router →
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
 
-        {/* SECTION 1: INTERACTIVE LIVE ROUTER */}
-        <section
-          id="live-router"
-          aria-labelledby="live-router-heading"
-          className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"
-        >
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <span className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-400">
-                Section 01 · Interactive Live Router
-              </span>
-              <h2
-                id="live-router-heading"
-                className="mt-1 font-sans text-3xl font-bold tracking-tight text-white"
-              >
-                Watch Adaptive Routing &amp; Confidence Escalation in Real Time
-              </h2>
-            </div>
-            <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
-              {currentResult
-                ? `Last Path: ${currentResult.plan.pathway_name}`
-                : "Upload a frame or pick a scenario"}
-            </span>
-          </div>
-
-          {/* 6-Step Architecture Flow Bar */}
-          <ArchitecturePipelineBar result={currentResult} isSubmitting={isSubmitting} />
-
-          {/* Clean 3-Card Workspace */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Card 1: Camera & Scenario Input */}
-            <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
-              <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
-                <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
-                  1. Camera &amp; Scenario Input
-                </h3>
-                <span className="font-mono text-[11px] text-emerald-400">Input</span>
+          {activeSection === "router" && (
+            <section
+              aria-labelledby="live-router-heading"
+              className="mx-auto max-w-7xl px-4 pb-24 pt-10 sm:px-6 lg:px-8"
+            >
+              <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <span className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-400">
+                    Section 01 · Interactive Live Router
+                  </span>
+                  <h2
+                    id="live-router-heading"
+                    className="mt-1 font-sans text-3xl font-bold tracking-tight text-white"
+                  >
+                    Watch Adaptive Routing &amp; Confidence Escalation in Real Time
+                  </h2>
+                </div>
+                <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
+                  {currentResult
+                    ? `Last Path: ${currentResult.plan.pathway_name}`
+                    : "Upload a frame or pick a scenario"}
+                </span>
               </div>
 
-              <OpticalSpecimenViewport
-                result={currentResult}
-                isSubmitting={isSubmitting}
-                previewUrl={previewUrl}
-                imageFile={imageFile}
-                imageError={imageError}
-                plateMode={plateMode}
-                onChangePlateMode={setPlateMode}
-                onSelectFile={handleSelectImage}
-                onCaptureWebcamFrame={handleCaptureWebcamFrame}
-                registerManualSnap={registerManualSnap}
-              />
+              {/* Clickable, Animated 6-Node Flowchart */}
+              <ArchitecturePipelineBar result={currentResult} isSubmitting={isSubmitting} />
 
-              <TaskSubmitPanel
-                payload={taskPayload}
-                onChangePayload={setTaskPayload}
-                onSubmit={handleSubmitForm}
-                onRunScenario={handleRunScenario}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                {/* Column 1: Camera & Scenario Input */}
+                <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
+                  <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
+                    <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
+                      1. Camera &amp; Scenario Input
+                    </h3>
+                    <span className="font-mono text-[11px] text-emerald-400">Input</span>
+                  </div>
+
+                  <OpticalSpecimenViewport
+                    result={currentResult}
+                    isSubmitting={isSubmitting}
+                    previewUrl={previewUrl}
+                    imageFile={imageFile}
+                    imageError={imageError}
+                    plateMode={plateMode}
+                    onChangePlateMode={setPlateMode}
+                    onSelectFile={handleSelectImage}
+                    onCaptureWebcamFrame={handleCaptureWebcamFrame}
+                    registerManualSnap={registerManualSnap}
+                  />
+
+                  <TaskSubmitPanel
+                    payload={taskPayload}
+                    activeScenarioId={activeScenarioId}
+                    voicePriority={autoSpeak}
+                    onToggleVoicePriority={() => setAutoSpeak((prev) => !prev)}
+                    onChangePayload={setTaskPayload}
+                    onSubmit={handleSubmitForm}
+                    onRunScenario={handleRunScenario}
+                    isWebcamMode={plateMode === "webcam"}
+                    isSubmitting={isSubmitting}
+                  />
+                </div>
+
+                {/* Column 2: Adaptive Decision Flow */}
+                <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
+                  <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
+                    <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
+                      2. Adaptive Decision Flow
+                    </h3>
+                    <span className="font-mono text-[11px] text-amber-400">Graph</span>
+                  </div>
+
+                  <RoutingLedgerPanel result={currentResult} isSubmitting={isSubmitting} />
+                </div>
+
+                {/* Column 3: Spoken Guidance & Savings */}
+                <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
+                  <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
+                    <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
+                      3. Spoken Guidance &amp; Savings
+                    </h3>
+                    <span className="font-mono text-[11px] text-emerald-400">Wearable</span>
+                  </div>
+
+                  <AudioSavingsPanel
+                    result={currentResult}
+                    metrics={metrics}
+                    isSubmitting={isSubmitting}
+                    isSpeaking={isSpeaking}
+                    autoSpeak={autoSpeak}
+                    speechSupported={speechSupported}
+                    onChangeAutoSpeak={setAutoSpeak}
+                    onToggleSpeak={handleToggleSpeech}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.08] pt-6">
+                <button
+                  type="button"
+                  onClick={() => navigateToSection("overview")}
+                  className="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 font-sans text-xs font-semibold text-slate-300 transition-all duration-150 hover:border-white/25 hover:bg-white/10 hover:text-white active:scale-[0.98]"
+                >
+                  ← Back to Overview
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateToSection("benchmarks")}
+                  className="rounded-xl border border-white/10 bg-[#11131A] px-5 py-3 font-sans text-sm font-semibold text-white transition-all duration-150 hover:border-white/25 hover:bg-white/5 active:scale-[0.98]"
+                >
+                  Continue to Benchmark Proof →
+                </button>
+              </div>
+
+              {/* Floating Quick-Try Bottom-Center Glass Dock */}
+              <QuickTryDock
+                activeScenarioId={activeScenarioId}
+                isSubmitting={isSubmitting}
                 isWebcamMode={plateMode === "webcam"}
-                isSubmitting={isSubmitting}
+                isSpeaking={isSpeaking}
+                canSpeak={Boolean(speechSupported && humanGuidance)}
+                onRunScenario={handleRunScenario}
+                onToggleWebcam={() =>
+                  setPlateMode((m) => (m === "webcam" ? "static" : "webcam"))
+                }
+                onToggleSpeak={handleToggleSpeech}
               />
-            </div>
+            </section>
+          )}
 
-            {/* Card 2: Adaptive Decision Flow */}
-            <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
-              <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
-                <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
-                  2. Adaptive Decision Flow
-                </h3>
-                <span className="font-mono text-[11px] text-amber-400">Graph</span>
+          {activeSection === "benchmarks" && (
+            <>
+              <BenchmarkLabPanel
+                report={benchmarkReport}
+                isRunning={isRunningBenchmark}
+                onRunBenchmark={handleRunBenchmark}
+                exportJsonUrl={api.getBenchmarkExportUrl("json")}
+                exportCsvUrl={api.getBenchmarkExportUrl("csv")}
+              />
+
+              <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.08] pt-6">
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("router")}
+                    className="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 font-sans text-xs font-semibold text-slate-300 transition-all duration-150 hover:border-white/25 hover:bg-white/10 hover:text-white active:scale-[0.98]"
+                  >
+                    ← Back to Live Router
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("architecture")}
+                    className="rounded-xl border border-white/10 bg-[#11131A] px-5 py-3 font-sans text-sm font-semibold text-white transition-all duration-150 hover:border-white/25 hover:bg-white/5 active:scale-[0.98]"
+                  >
+                    Continue to 5-Model Architecture →
+                  </button>
+                </div>
               </div>
+            </>
+          )}
 
-              <RoutingLedgerPanel result={currentResult} isSubmitting={isSubmitting} />
-            </div>
-
-            {/* Card 3: Spoken Guidance & Savings */}
-            <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
-              <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
-                <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
-                  3. Spoken Guidance &amp; Savings
-                </h3>
-                <span className="font-mono text-[11px] text-emerald-400">Wearable</span>
-              </div>
-
-              <AudioSavingsPanel
-                result={currentResult}
+          {activeSection === "architecture" && (
+            <>
+              <ModelRegistryPanel models={models} />
+              <HistoryMetricsPanel
                 metrics={metrics}
-                isSubmitting={isSubmitting}
-                onSpeechStateChange={setIsSpeaking}
+                history={history}
+                selectedTaskId={currentResult?.task_id}
+                onSelectHistory={handleSelectLogEntry}
               />
-            </div>
-          </div>
-        </section>
 
-        <div className="mx-auto max-w-7xl border-t border-white/[0.08]" />
-
-        {/* SECTION 2: BENCHMARK PROOF VS. FIXED PIPELINE */}
-        <BenchmarkLabPanel
-          report={benchmarkReport}
-          isRunning={isRunningBenchmark}
-          onRunBenchmark={handleRunBenchmark}
-          exportJsonUrl={api.getBenchmarkExportUrl("json")}
-          exportCsvUrl={api.getBenchmarkExportUrl("csv")}
-        />
-
-        <div className="mx-auto max-w-7xl border-t border-white/[0.08]" />
-
-        {/* SECTION 3: 5-COMPONENT SYSTEM ARCHITECTURE + SQLITE LOGS */}
-        <ModelRegistryPanel models={models} />
-        <HistoryMetricsPanel
-          metrics={metrics}
-          history={history}
-          selectedTaskId={currentResult?.task_id}
-          onSelectHistory={handleSelectLogEntry}
-        />
+              <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.08] pt-6">
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("benchmarks")}
+                    className="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 font-sans text-xs font-semibold text-slate-300 transition-all duration-150 hover:border-white/25 hover:bg-white/10 hover:text-white active:scale-[0.98]"
+                  >
+                    ← Back to Benchmark Proof
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection("overview")}
+                    className="rounded-xl border border-white/10 bg-[#11131A] px-5 py-3 font-sans text-sm font-semibold text-white transition-all duration-150 hover:border-white/25 hover:bg-white/5 active:scale-[0.98]"
+                  >
+                    Return to Overview →
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
       </main>
     </div>
   );
