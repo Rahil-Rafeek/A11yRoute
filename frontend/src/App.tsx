@@ -1,13 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, API_BASE_URL } from "./api/client";
 import { A11yLogo } from "./components/A11yLogo";
 import { BenchmarkLabPanel } from "./components/BenchmarkLabPanel";
-import {
-  BroadsheetLeadSpread,
-  type PlateMode,
-} from "./components/BroadsheetLeadSpread";
 import { HistoryMetricsPanel } from "./components/HistoryMetricsPanel";
 import { ModelRegistryPanel } from "./components/ModelRegistryPanel";
+import {
+  OpticalSpecimenViewport,
+  type PlateMode,
+} from "./components/OpticalSpecimenViewport";
 import { RoutingLedgerPanel } from "./components/RoutingLedgerPanel";
 import {
   BROADSHEET_PRESETS,
@@ -23,13 +23,15 @@ import type {
   TaskRequestPayload,
 } from "./types/a11yroute";
 
-type ActiveTab = "broadsheet" | "benchmark" | "registry" | "logs";
+type ActiveTab = "studio" | "benchmark" | "registry" | "logs";
 
 const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const ALWAYS_VLM_LATENCY_MS = 1850;
+const ALWAYS_VLM_HOURLY_USD = 14.2;
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("broadsheet");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("studio");
   const [highContrast, setHighContrast] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("a11yroute_high_contrast_print_v1") === "true";
@@ -239,164 +241,221 @@ export function App() {
 
   const handleSelectLogEntry = (item: TaskExecutionResponse) => {
     setCurrentResult(item);
-    setActiveTab("broadsheet");
+    setActiveTab("studio");
   };
 
+  // Economics Bar Telemetry
+  const baseline = currentResult?.baseline_comparison;
+  const adaptiveLatencyMs = currentResult
+    ? currentResult.actual_total_latency_ms
+    : metrics && metrics.total_tasks_routed > 0
+      ? metrics.avg_actual_latency_ms
+      : 0;
+  const costRatio = baseline
+    ? Math.max(0.03, baseline.adaptive_cost_units / baseline.fixed_pipeline_cost_units)
+    : metrics && metrics.total_tasks_routed > 0
+      ? Math.max(0.03, 1 - metrics.avg_estimated_cost_savings_pct / 100)
+      : 0.14;
+  const projectedHourlyUsd = (ALWAYS_VLM_HOURLY_USD * costRatio).toFixed(2);
+  const latencySavedPct =
+    baseline?.latency_savings_pct ??
+    (metrics && metrics.total_tasks_routed > 0
+      ? metrics.avg_estimated_latency_savings_pct
+      : null);
+  const costSavedPct =
+    baseline?.cost_savings_pct ??
+    (metrics && metrics.total_tasks_routed > 0
+      ? metrics.avg_estimated_cost_savings_pct
+      : null);
+  const modelsPruned = baseline ? baseline.unnecessary_stages_avoided.length : null;
+  const isEscalatedOrBlocked =
+    Boolean(currentResult?.plan.escalated_at_runtime) ||
+    Boolean(currentResult?.plan.escalation_blocked_by_budget);
+
   return (
-    <div className="broadsheet-surface min-h-screen bg-[#F4F1EA] text-[#181816]">
-      {/* Screen-reader live region */}
+    <div className="studio-surface min-h-screen bg-[#F4F1EA] text-[#181816]">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
 
-      {/* Keyboard skip link */}
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-[#181816] focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:text-[#F4F1EA]"
       >
-        SKIP TO BROADSHEET
+        SKIP TO WORKBENCH
       </a>
 
       <div className="mx-auto min-h-screen max-w-[1440px] border-x border-[#181816]">
-        {/* Newspaper Masthead Header */}
-        <header className="border-b-2 border-[#181816]">
-          {/* Top Monospace Telemetry & Edge Footprint Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#181816] bg-[#EBE7DD] px-6 py-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860] sm:px-8">
-            <span>
-              EDGE RUNTIME: ONNX CPU · FOOTPRINT: 42.8 MB · JETSON / PI READY
-            </span>
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="text-[#181816]">
-                API: {health ? "LIVE" : "OFFLINE"} ·{" "}
-                {currentResult
-                  ? `${currentResult.actual_total_latency_ms.toFixed(0)}MS`
-                  : "0MS"}{" "}
-                · VOICE: {isSpeaking ? "ACTIVE" : "READY"}
+        {/* Fixed 56px Top Masthead */}
+        <header className="flex h-14 items-center justify-between gap-4 border-b border-[#181816] px-6">
+          {/* Left: A11yLogo + A11yRoute + v0.3 */}
+          <div className="flex items-center gap-3">
+            <A11yLogo className="h-7 w-7 shrink-0" />
+            <div className="flex items-baseline gap-2">
+              <h1 className="font-sans text-xl font-semibold tracking-[-0.02em] text-[#181816]">
+                A11yRoute
+              </h1>
+              <span className="font-mono text-[11px] text-[#6B6860]">
+                v{health?.version || "0.3.0"}
               </span>
-              <button
-                type="button"
-                aria-pressed={highContrast}
-                onClick={() => setHighContrast((prev) => !prev)}
-                className={`border-b pb-0.5 transition ${
-                  highContrast
-                    ? "border-[#D9381E] font-bold text-[#D9381E]"
-                    : "border-[#181816] text-[#181816] hover:border-[#D9381E] hover:text-[#D9381E]"
-                }`}
-              >
-                {highContrast ? "HIGH CONTRAST: ON" : "HIGH CONTRAST"}
-              </button>
-              <button
-                type="button"
-                onClick={loadDashboardData}
-                className="border-b border-[#181816] pb-0.5 text-[#181816] hover:border-[#D9381E] hover:text-[#D9381E]"
-              >
-                REFRESH
-              </button>
             </div>
           </div>
 
-          {/* Main Masthead Row */}
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#181816] px-6 py-5 sm:px-8">
-            <div className="flex items-center gap-4">
-              <A11yLogo className="h-11 w-11 shrink-0" />
-              <div>
-                <h1 className="font-serif text-4xl leading-none tracking-[-0.03em] text-[#181816] sm:text-5xl">
-                  A11yRoute
-                </h1>
-                <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[#6B6860]">
-                  ADAPTIVE MULTIMODAL INTELLIGENCE RUNTIME · V{health?.version || "0.3.0"}
-                </p>
-              </div>
-            </div>
+          {/* Center: Clean Horizontal Navigation Tabs */}
+          <nav
+            role="tablist"
+            aria-label="Workbench navigation"
+            className="flex h-full items-center gap-6 overflow-x-auto"
+          >
+            {(
+              [
+                { id: "studio", label: "Studio" },
+                { id: "benchmark", label: "Benchmark Lab" },
+                { id: "registry", label: "Model Registry" },
+                { id: "logs", label: "Execution Logs" },
+              ] as const
+            ).map((tab) => {
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex h-full shrink-0 items-center border-b-2 font-sans text-xs font-medium transition ${
+                    selected
+                      ? "border-[#D9381E] font-semibold text-[#181816]"
+                      : "border-transparent text-[#6B6860] hover:text-[#181816]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
 
-            {/* Inline Editorial Slash Navigation */}
-            <nav
-              role="tablist"
-              aria-label="Broadsheet sections"
-              className="flex flex-wrap items-center gap-3 font-mono text-[11px] uppercase tracking-[0.14em]"
+          {/* Right: Compact Mono Status Strip */}
+          <div className="hidden items-center gap-4 font-mono text-[11px] uppercase tracking-[0.1em] lg:flex">
+            <span className="tabular-nums text-[#181816]">
+              API {health ? "LIVE" : "OFFLINE"} ·{" "}
+              {currentResult ? `${currentResult.actual_total_latency_ms.toFixed(0)}MS` : "0MS"}
+            </span>
+            <span className="text-[#6B6860]">|</span>
+            <span className="text-[#6B6860]">ONNX 42.8MB</span>
+            <span className="text-[#6B6860]">|</span>
+            <span className={isSpeaking ? "font-semibold text-[#D9381E]" : "text-[#6B6860]"}>
+              {isSpeaking ? "SPEAKING" : "VOICE"}
+            </span>
+            <button
+              type="button"
+              aria-pressed={highContrast}
+              onClick={() => setHighContrast((prev) => !prev)}
+              className={`border-b pb-0.5 transition ${
+                highContrast
+                  ? "border-[#D9381E] font-semibold text-[#D9381E]"
+                  : "border-[#181816] text-[#181816] hover:border-[#D9381E] hover:text-[#D9381E]"
+              }`}
             >
-              {(
-                [
-                  { id: "broadsheet", label: "Studio" },
-                  { id: "benchmark", label: "Benchmark Lab" },
-                  { id: "registry", label: "Model Registry" },
-                  { id: "logs", label: "Execution Logs" },
-                ] as const
-              ).map((tab, idx) => {
-                const selected = activeTab === tab.id;
-                return (
-                  <React.Fragment key={tab.id}>
-                    {idx > 0 && <span className="text-[#6B6860]">/</span>}
-                    <button
-                      role="tab"
-                      type="button"
-                      aria-selected={selected}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`pb-1 transition ${
-                        selected
-                          ? "border-b-2 border-[#D9381E] font-bold text-[#181816]"
-                          : "border-b-2 border-transparent text-[#6B6860] hover:text-[#181816]"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  </React.Fragment>
-                );
-              })}
-            </nav>
+              CONTRAST
+            </button>
           </div>
-          <div className="h-1 bg-[#F4F1EA]" />
         </header>
 
         <main id="main-content">
           {error && (
             <div
               role="alert"
-              className="border-b border-[#D9381E] bg-[#EBE7DD] px-6 py-3 font-mono text-xs text-[#D9381E] sm:px-8"
+              className="border-b border-[#D9381E] bg-[#EBE7DD] px-6 py-2.5 font-mono text-xs text-[#D9381E]"
             >
               [RUNTIME ERROR] {error}
             </div>
           )}
 
-          {activeTab === "broadsheet" && (
+          {activeTab === "studio" && (
             <div>
-              {/* Top Asymmetric 7/5 Hero Lead Spread */}
-              <BroadsheetLeadSpread
-                result={currentResult}
-                metrics={metrics}
-                isSubmitting={isSubmitting}
-                previewUrl={previewUrl}
-                imageFile={imageFile}
-                imageError={imageError}
-                plateMode={plateMode}
-                onChangePlateMode={setPlateMode}
-                onSelectFile={handleSelectImage}
-                onCaptureWebcamFrame={handleCaptureWebcamFrame}
-                registerManualSnap={registerManualSnap}
-                onSpeechStateChange={setIsSpeaking}
-              />
+              {/* Row 1 — 4-Cell Comparative Economics Bar */}
+              <section
+                aria-label="Comparative economics telemetry"
+                className="grid grid-cols-2 divide-y divide-[#181816] border-b border-[#181816] lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+              >
+                <div className="border-r border-[#181816] p-5 lg:border-r-0">
+                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
+                    ALWAYS-VLM BASELINE
+                  </div>
+                  <div className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#181816]">
+                    {ALWAYS_VLM_LATENCY_MS.toLocaleString()} ms · $
+                    {ALWAYS_VLM_HOURLY_USD.toFixed(2)}/hr
+                  </div>
+                </div>
 
-              {/* Full-Width Double Rule */}
-              <div className="h-1.5 border-t-2 border-b border-[#181816]" />
+                <div className="p-5">
+                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
+                    A11YROUTE ADAPTIVE
+                  </div>
+                  <div
+                    className={`mt-1.5 font-mono text-lg font-semibold tabular-nums ${
+                      isEscalatedOrBlocked ? "text-[#D9381E]" : "text-[#181816]"
+                    }`}
+                  >
+                    {adaptiveLatencyMs > 0 ? `${adaptiveLatencyMs.toFixed(0)} ms` : "—"} · $
+                    {projectedHourlyUsd}/hr
+                  </div>
+                </div>
 
-              {/* Bottom Asymmetric 4/8 Interactive Ledger & Routing Timetable */}
-              <div className="grid grid-cols-1 divide-y divide-[#181816] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-                <div className="lg:col-span-4">
+                <div className="border-r border-[#181816] p-5 lg:border-r-0">
+                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
+                    LATENCY &amp; COST SAVED
+                  </div>
+                  <div className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#181816]">
+                    {latencySavedPct !== null ? `${latencySavedPct}%` : "—"} ·{" "}
+                    {costSavedPct !== null ? `${costSavedPct}%` : "—"}
+                  </div>
+                </div>
+
+                <div className="p-5">
+                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
+                    EDGE COMPUTE BUDGET
+                  </div>
+                  <div className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#181816]">
+                    {modelsPruned !== null ? `${modelsPruned} Models Pruned` : "—"} · ONNX CPU
+                  </div>
+                </div>
+              </section>
+
+              {/* Row 2 — Primary Workspace Split (5 / 7 Columns) */}
+              <div className="grid grid-cols-1 border-b border-[#181816] lg:grid-cols-12">
+                {/* Left 5 Columns: Optical Specimen Viewport + Compact Controls */}
+                <div className="flex flex-col justify-between border-b border-[#181816] lg:col-span-5 lg:border-b-0 lg:border-r">
+                  <OpticalSpecimenViewport
+                    result={currentResult}
+                    isSubmitting={isSubmitting}
+                    previewUrl={previewUrl}
+                    imageFile={imageFile}
+                    imageError={imageError}
+                    plateMode={plateMode}
+                    onChangePlateMode={setPlateMode}
+                    onSelectFile={handleSelectImage}
+                    onCaptureWebcamFrame={handleCaptureWebcamFrame}
+                    registerManualSnap={registerManualSnap}
+                  />
                   <TaskSubmitPanel
                     payload={taskPayload}
                     onChangePayload={setTaskPayload}
                     onSubmit={handleSubmitForm}
                     onLoadSample={handleLoadSample}
-                    hasVisualInput={Boolean(imageFile) || plateMode === "webcam"}
                     isWebcamMode={plateMode === "webcam"}
                     isSubmitting={isSubmitting}
                     activeResult={currentResult}
                   />
                 </div>
-                <div className="lg:col-span-8">
+
+                {/* Right 7 Columns: Assistive Output + Neural Routing Ledger */}
+                <div className="flex flex-col lg:col-span-7">
                   <RoutingLedgerPanel
                     result={currentResult}
                     isSubmitting={isSubmitting}
+                    onSpeechStateChange={setIsSpeaking}
                   />
                 </div>
               </div>

@@ -4,9 +4,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        serif: ["'Instrument Serif'", "Georgia", "serif"],
-        sans: ["'Space Grotesk'", "system-ui", "sans-serif"],
-        mono: ["'Space Mono'", "ui-monospace", "SFMono-Regular", "monospace"],
+        sans: ["'Geist'", "-apple-system", "sans-serif"],
+        mono: ["'Geist Mono'", "monospace"],
       },
     },
   },

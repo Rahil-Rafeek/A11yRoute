@@ -7,17 +7,14 @@
   body {
     background-color: #F4F1EA;
     color: #181816;
-    font-family: "Space Grotesk", system-ui, sans-serif;
+    font-family: "Geist", -apple-system, sans-serif;
   }
 
   code,
   pre,
   .font-mono {
-    font-family: "Space Mono", ui-monospace, SFMono-Regular, monospace;
-  }
-
-  .font-serif {
-    font-family: "Instrument Serif", Georgia, serif;
+    font-family: "Geist Mono", monospace;
+    font-variant-numeric: tabular-nums;
   }
 
   *:focus-visible {
@@ -26,7 +23,7 @@
   }
 }
 
-/* Broadsheet Motion Primitives */
+/* Studio Motion Primitives */
 @keyframes voiceBar {
   0%, 100% {
     transform: scaleY(0.3);
@@ -60,7 +57,7 @@ html.a11y-high-contrast {
 }
 
 html.a11y-high-contrast body,
-.a11y-high-contrast .broadsheet-surface {
+.a11y-high-contrast .studio-surface {
   background-color: #000000 !important;
   color: #FFFFFF !important;
   border-color: #FACC15 !important;

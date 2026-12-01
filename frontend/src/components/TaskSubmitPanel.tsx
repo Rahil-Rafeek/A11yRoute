@@ -119,7 +119,6 @@ interface TaskSubmitPanelProps {
   onChangePayload: (next: TaskRequestPayload) => void;
   onSubmit: (payload: TaskRequestPayload) => Promise<void>;
   onLoadSample: (sample: SampleImageSpec) => Promise<void>;
-  hasVisualInput: boolean;
   isWebcamMode: boolean;
   isSubmitting: boolean;
   activeResult: TaskExecutionResponse | null;
@@ -136,7 +135,6 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
   onChangePayload,
   onSubmit,
   onLoadSample,
-  hasVisualInput,
   isWebcamMode,
   isSubmitting,
   activeResult,
@@ -150,7 +148,9 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
     high_clutter: false,
   };
 
-  const applyPreset = async (preset: BroadsheetPreset) => {
+  const applyPresetById = async (presetId: string) => {
+    const preset = BROADSHEET_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
     setActivePresetId(preset.id);
     onChangePayload({
       ...preset.payload,
@@ -181,325 +181,285 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
     : null;
 
   return (
-    <section aria-labelledby="ledger-controls-heading" className="p-6 sm:p-8">
-      <div className="mb-6 border-b border-[#181816] pb-3">
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
-          INDEX / PARAMETER CONSOLE
-        </span>
-        <h2
-          id="ledger-controls-heading"
-          className="mt-1 font-serif text-2xl tracking-[-0.02em] text-[#181816]"
+    <form onSubmit={handleSubmit} className="space-y-5 p-6">
+      {/* Scenario Preset Selector */}
+      <div>
+        <label
+          htmlFor="scenario-preset"
+          className="mb-1.5 block font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]"
         >
-          Tactile Ledger Controls
-        </h2>
+          SCENARIO PRESET
+        </label>
+        <select
+          id="scenario-preset"
+          value={activePresetId}
+          onChange={(e) => applyPresetById(e.target.value)}
+          className="w-full border border-[#181816] bg-[#EBE7DD] px-3 py-2 font-sans text-xs font-medium text-[#181816] focus:border-[#D9381E] focus:outline-none"
+        >
+          {BROADSHEET_PRESETS.map((preset) => (
+            <option key={preset.id} value={preset.id}>
+              {preset.index} / {preset.label}
+            </option>
+          ))}
+        </select>
       </div>
 
-      {/* Numbered Index List of Scenario Presets */}
-      <div className="mb-6">
-        <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
-          SPECIMEN INDEX
-        </div>
-        <ul className="divide-y divide-[#181816]/25 border-t border-b border-[#181816]">
-          {BROADSHEET_PRESETS.map((preset) => {
-            const active = activePresetId === preset.id;
-            return (
-              <li key={preset.id}>
-                <button
-                  type="button"
-                  onClick={() => applyPreset(preset)}
-                  className="group flex w-full items-center justify-between py-2 text-left text-xs transition"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <span
-                      className={`font-mono text-[11px] ${
-                        active ? "font-bold text-[#D9381E]" : "text-[#6B6860]"
-                      }`}
-                    >
-                      {preset.index} /
-                    </span>
-                    <span
-                      className={`transition ${
-                        active
-                          ? "font-semibold text-[#181816] underline decoration-[#D9381E] underline-offset-4"
-                          : "text-[#181816] group-hover:text-[#D9381E]"
-                      }`}
-                    >
-                      {preset.label}
-                    </span>
-                  </span>
-                  <span className="font-mono text-[10px] uppercase text-[#6B6860] group-hover:text-[#D9381E]">
-                    {active ? "ACTIVE" : "LOAD →"}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+      {/* Borderless Prompt Input */}
+      <div>
+        <label
+          htmlFor="task-description"
+          className="mb-1 block font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]"
+        >
+          ASSISTIVE PROMPT
+        </label>
+        <textarea
+          id="task-description"
+          rows={2}
+          required
+          minLength={3}
+          maxLength={2000}
+          value={payload.task_description}
+          onChange={(e) =>
+            onChangePayload({ ...payload, task_description: e.target.value })
+          }
+          placeholder="Describe what the wearer needs to perceive..."
+          className="w-full resize-none border-b border-[#181816] bg-transparent py-2 font-sans text-sm text-[#181816] placeholder-[#6B6860] focus:border-b-2 focus:border-[#D9381E] focus:outline-none"
+        />
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* Borderless Prompt Sitting on a Bottom Ink Rule */}
+      {/* Modality & Environment */}
+      <div className="grid grid-cols-2 gap-4">
         <div>
           <label
-            htmlFor="task-description"
-            className="mb-1 block font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]"
+            htmlFor="modality"
+            className="mb-1 block font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]"
           >
-            ASSISTIVE PROMPT
+            MODALITY
           </label>
-          <textarea
-            id="task-description"
-            rows={2}
-            required
-            minLength={3}
-            maxLength={2000}
-            value={payload.task_description}
+          <select
+            id="modality"
+            value={payload.modality}
             onChange={(e) =>
-              onChangePayload({ ...payload, task_description: e.target.value })
+              onChangePayload({
+                ...payload,
+                modality: e.target.value as Modality,
+              })
             }
-            placeholder="Describe what the wearer needs to perceive..."
-            className="w-full resize-none border-b border-[#181816] bg-transparent py-2 text-sm text-[#181816] placeholder-[#6B6860] focus:border-b-2 focus:border-[#D9381E] focus:outline-none"
-          />
+            className="w-full border-b border-[#181816] bg-transparent py-1.5 font-sans text-xs font-medium text-[#181816] focus:border-[#D9381E] focus:outline-none"
+          >
+            <option value="image">Image Frame</option>
+            <option value="video_frame">Video Stream</option>
+            <option value="image_text">Image + Query</option>
+            <option value="text">Text Only</option>
+          </select>
         </div>
-
-        {/* Sharp 3-tier Budget Selector */}
         <div>
-          <span className="mb-2 block font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]">
-            COMPUTE BUDGET SELECTOR
-          </span>
-          <div
-            className="grid grid-cols-3 divide-x divide-[#181816] border border-[#181816]"
-            role="radiogroup"
-            aria-label="Compute budget tier"
+          <label
+            htmlFor="environment"
+            className="mb-1 block font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]"
           >
-            {BUDGET_SEGMENTS.map((seg) => {
-              const active = payload.budget_tier === seg.tier;
-              return (
-                <button
-                  key={seg.tier}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() =>
-                    onChangePayload({ ...payload, budget_tier: seg.tier })
-                  }
-                  className={`px-2 py-2 text-center transition ${
-                    active
-                      ? "bg-[#181816] text-[#F4F1EA]"
-                      : "bg-transparent text-[#181816] hover:bg-[#EBE7DD]"
-                  }`}
-                >
-                  <div className="font-sans text-[11px] font-semibold">
-                    {seg.label}
-                  </div>
-                  <div
-                    className={`font-mono text-[10px] uppercase ${
-                      active ? "text-[#F4F1EA]/80" : "text-[#6B6860]"
-                    }`}
-                  >
-                    · {seg.cap}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Underline Selects */}
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label
-              htmlFor="modality"
-              className="mb-1 block font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]"
-            >
-              MODALITY
-            </label>
-            <select
-              id="modality"
-              value={payload.modality}
-              onChange={(e) =>
-                onChangePayload({
-                  ...payload,
-                  modality: e.target.value as Modality,
-                })
-              }
-              className="w-full border-b border-[#181816] bg-transparent py-1.5 text-xs font-medium text-[#181816] focus:border-[#D9381E] focus:outline-none"
-            >
-              <option value="image">Image Frame</option>
-              <option value="video_frame">Video Stream</option>
-              <option value="image_text">Image + Query</option>
-              <option value="text">Text Only</option>
-            </select>
-          </div>
-          <div>
-            <label
-              htmlFor="environment"
-              className="mb-1 block font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6860]"
-            >
-              ENVIRONMENT
-            </label>
-            <select
-              id="environment"
-              value={payload.environment}
-              onChange={(e) =>
-                onChangePayload({
-                  ...payload,
-                  environment: e.target.value as EnvironmentType,
-                })
-              }
-              className="w-full border-b border-[#181816] bg-transparent py-1.5 text-xs font-medium text-[#181816] focus:border-[#D9381E] focus:outline-none"
-            >
-              <option value="indoor">Indoor</option>
-              <option value="outdoor">Outdoor</option>
-              <option value="street_crossing">Street Crossing</option>
-              <option value="document">Document / Label</option>
-              <option value="unknown">Unknown</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Safety Flag & Sensors Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-b border-[#181816]/30 py-2.5">
-          <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em] text-[#181816]">
-            <input
-              type="checkbox"
-              checked={payload.safety_critical}
-              onChange={(e) =>
-                onChangePayload({
-                  ...payload,
-                  safety_critical: e.target.checked,
-                })
-              }
-              className="h-3.5 w-3.5 accent-[#D9381E]"
-            />
-            SAFETY-CRITICAL
+            ENVIRONMENT
           </label>
-
-          <button
-            type="button"
-            onClick={() => setShowAdvanced((v) => !v)}
-            className="border-b border-[#181816] font-mono text-[10px] uppercase tracking-[0.14em] text-[#6B6860] hover:border-[#D9381E] hover:text-[#D9381E]"
+          <select
+            id="environment"
+            value={payload.environment}
+            onChange={(e) =>
+              onChangePayload({
+                ...payload,
+                environment: e.target.value as EnvironmentType,
+              })
+            }
+            className="w-full border-b border-[#181816] bg-transparent py-1.5 font-sans text-xs font-medium text-[#181816] focus:border-[#D9381E] focus:outline-none"
           >
-            {showAdvanced ? "HIDE SENSORS −" : "SENSORS & CAPS +"}
-          </button>
+            <option value="indoor">Indoor</option>
+            <option value="outdoor">Outdoor</option>
+            <option value="street_crossing">Street Crossing</option>
+            <option value="document">Document / Label</option>
+            <option value="unknown">Unknown</option>
+          </select>
         </div>
+      </div>
 
-        {showAdvanced && (
-          <div className="space-y-3 border-b border-[#181816]/30 bg-[#EBE7DD] p-3">
-            <div className="flex flex-wrap gap-4 font-mono text-[11px] uppercase text-[#181816]">
-              <label className="inline-flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={meta.low_light}
-                  onChange={(e) =>
-                    onChangePayload({
-                      ...payload,
-                      image_metadata: { ...meta, low_light: e.target.checked },
-                    })
-                  }
-                  className="accent-[#D9381E]"
-                />
-                LOW LIGHT
-              </label>
-              <label className="inline-flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={meta.motion_blur}
-                  onChange={(e) =>
-                    onChangePayload({
-                      ...payload,
-                      image_metadata: { ...meta, motion_blur: e.target.checked },
-                    })
-                  }
-                  className="accent-[#D9381E]"
-                />
-                MOTION BLUR
-              </label>
-              <label className="inline-flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={meta.high_clutter}
-                  onChange={(e) =>
-                    onChangePayload({
-                      ...payload,
-                      image_metadata: { ...meta, high_clutter: e.target.checked },
-                    })
-                  }
-                  className="accent-[#D9381E]"
-                />
-                CLUTTER
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <input
-                type="number"
-                min={50}
-                max={30000}
-                value={payload.max_latency_ms ?? ""}
-                onChange={(e) =>
-                  onChangePayload({
-                    ...payload,
-                    max_latency_ms: e.target.value ? Number(e.target.value) : undefined,
-                  })
-                }
-                placeholder="MAX MS (OPT)"
-                aria-label="Override max latency ms"
-                className="border-b border-[#181816] bg-transparent py-1 font-mono text-xs text-[#181816] placeholder-[#6B6860] focus:border-[#D9381E] focus:outline-none"
-              />
-              <input
-                type="number"
-                step="0.5"
-                min={0.5}
-                max={100}
-                value={payload.max_cost_units ?? ""}
-                onChange={(e) =>
-                  onChangePayload({
-                    ...payload,
-                    max_cost_units: e.target.value ? Number(e.target.value) : undefined,
-                  })
-                }
-                placeholder="MAX COST U (OPT)"
-                aria-label="Override max cost units"
-                className="border-b border-[#181816] bg-transparent py-1 font-mono text-xs text-[#181816] placeholder-[#6B6860] focus:border-[#D9381E] focus:outline-none"
-              />
-            </div>
-          </div>
-        )}
+      {/* Safety Flag & Sensors Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-b border-[#181816]/30 py-2.5">
+        <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em] text-[#181816]">
+          <input
+            type="checkbox"
+            checked={payload.safety_critical}
+            onChange={(e) =>
+              onChangePayload({
+                ...payload,
+                safety_critical: e.target.checked,
+              })
+            }
+            className="h-3.5 w-3.5 accent-[#D9381E]"
+          />
+          SAFETY-CRITICAL
+        </label>
 
         <button
-          type="submit"
-          disabled={isSubmitting || payload.task_description.trim().length < 3}
-          className="w-full border border-[#181816] bg-[#181816] px-4 py-3 font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#F4F1EA] transition hover:border-[#D9381E] hover:bg-[#D9381E] disabled:cursor-not-allowed disabled:opacity-50"
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          className="border-b border-[#181816] font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860] hover:border-[#D9381E] hover:text-[#D9381E]"
         >
-          {isSubmitting
-            ? "EXECUTING ADAPTIVE PIPELINE..."
-            : isWebcamMode
-              ? "SNAP & ROUTE LIVE FRAME →"
-              : hasVisualInput
-                ? "EXECUTE REAL INFERENCE →"
-                : "ROUTE TASK PATHWAY →"}
+          {showAdvanced ? "HIDE SENSORS −" : "SENSORS & CAPS +"}
         </button>
-      </form>
+      </div>
 
-      {/* Typographic Complexity & Risk Footer */}
+      {showAdvanced && (
+        <div className="space-y-3 border border-[#181816] bg-[#EBE7DD] p-3">
+          <div className="flex flex-wrap gap-4 font-mono text-[11px] uppercase text-[#181816]">
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={meta.low_light}
+                onChange={(e) =>
+                  onChangePayload({
+                    ...payload,
+                    image_metadata: { ...meta, low_light: e.target.checked },
+                  })
+                }
+                className="accent-[#D9381E]"
+              />
+              LOW LIGHT
+            </label>
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={meta.motion_blur}
+                onChange={(e) =>
+                  onChangePayload({
+                    ...payload,
+                    image_metadata: { ...meta, motion_blur: e.target.checked },
+                  })
+                }
+                className="accent-[#D9381E]"
+              />
+              MOTION BLUR
+            </label>
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={meta.high_clutter}
+                onChange={(e) =>
+                  onChangePayload({
+                    ...payload,
+                    image_metadata: { ...meta, high_clutter: e.target.checked },
+                  })
+                }
+                className="accent-[#D9381E]"
+              />
+              CLUTTER
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="number"
+              min={50}
+              max={30000}
+              value={payload.max_latency_ms ?? ""}
+              onChange={(e) =>
+                onChangePayload({
+                  ...payload,
+                  max_latency_ms: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+              placeholder="MAX MS (OPT)"
+              aria-label="Override max latency ms"
+              className="border-b border-[#181816] bg-transparent py-1 font-mono text-xs tabular-nums text-[#181816] placeholder-[#6B6860] focus:border-[#D9381E] focus:outline-none"
+            />
+            <input
+              type="number"
+              step="0.5"
+              min={0.5}
+              max={100}
+              value={payload.max_cost_units ?? ""}
+              onChange={(e) =>
+                onChangePayload({
+                  ...payload,
+                  max_cost_units: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+              placeholder="MAX COST U (OPT)"
+              aria-label="Override max cost units"
+              className="border-b border-[#181816] bg-transparent py-1 font-mono text-xs tabular-nums text-[#181816] placeholder-[#6B6860] focus:border-[#D9381E] focus:outline-none"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 3-Tier Budget Selector */}
+      <div>
+        <span className="mb-1.5 block font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
+          COMPUTE BUDGET ENVELOPE
+        </span>
+        <div
+          className="grid grid-cols-3 divide-x divide-[#181816] border border-[#181816]"
+          role="radiogroup"
+          aria-label="Compute budget tier"
+        >
+          {BUDGET_SEGMENTS.map((seg) => {
+            const active = payload.budget_tier === seg.tier;
+            return (
+              <button
+                key={seg.tier}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() =>
+                  onChangePayload({ ...payload, budget_tier: seg.tier })
+                }
+                className={`px-2 py-2 text-center transition ${
+                  active
+                    ? "bg-[#181816] text-[#F4F1EA]"
+                    : "bg-transparent text-[#181816] hover:bg-[#EBE7DD]"
+                }`}
+              >
+                <div className="font-sans text-xs font-medium">{seg.label}</div>
+                <div
+                  className={`font-mono text-[10px] tabular-nums ${
+                    active ? "text-[#F4F1EA]/80" : "text-[#6B6860]"
+                  }`}
+                >
+                  {seg.cap}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        disabled={isSubmitting || payload.task_description.trim().length < 3}
+        className="w-full border border-[#181816] bg-[#181816] px-4 py-3 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[#F4F1EA] transition hover:border-[#D9381E] hover:bg-[#D9381E] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {isSubmitting
+          ? "EXECUTING ADAPTIVE ROUTE..."
+          : isWebcamMode
+            ? "SNAP & RUN ADAPTIVE ROUTE"
+            : "RUN ADAPTIVE ROUTE"}
+      </button>
+
       {activeResult && (
-        <div className="mt-6 grid grid-cols-2 divide-x divide-[#181816] border-t border-[#181816] pt-4">
+        <div className="grid grid-cols-2 divide-x divide-[#181816] border-t border-[#181816] pt-4">
           <div className="pr-3">
-            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#6B6860]">
+            <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
               COMPLEXITY
             </div>
-            <div className="mt-0.5 font-sans text-lg font-semibold text-[#181816]">
+            <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#181816]">
               {complexityPct}%{" "}
-              <span className="font-mono text-[10px] uppercase text-[#6B6860]">
+              <span className="text-[11px] font-normal uppercase text-[#6B6860]">
                 ({activeResult.profile.complexity_level})
               </span>
             </div>
           </div>
           <div className="pl-3">
-            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#6B6860]">
+            <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
               SAFETY RISK
             </div>
             <div
-              className={`mt-0.5 font-sans text-lg font-semibold ${
+              className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
                 activeResult.risk.risk_level === "high" ||
                 activeResult.risk.risk_level === "critical"
                   ? "text-[#D9381E]"
@@ -507,13 +467,13 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
               }`}
             >
               {riskPct}%{" "}
-              <span className="font-mono text-[10px] uppercase text-[#6B6860]">
+              <span className="text-[11px] font-normal uppercase text-[#6B6860]">
                 ({activeResult.risk.risk_level})
               </span>
             </div>
           </div>
         </div>
       )}
-    </section>
+    </form>
   );
 };
