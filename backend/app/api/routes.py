@@ -1,5 +1,6 @@
 """FastAPI route definitions for A11yRoute."""
 
+import csv
 import io
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -11,13 +12,16 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
+    Response,
     UploadFile,
     status,
 )
 from PIL import Image, UnidentifiedImageError
 
+from app.benchmark.runner import BenchmarkRunner
 from app.core.config import get_settings
 from app.orchestrator.engine import OrchestrationEngine
+from app.schemas.benchmark import BenchmarkRunReport
 from app.schemas.task import (
     AvailabilityStatus,
     BudgetTier,
@@ -227,3 +231,110 @@ def get_metrics(request: Request) -> SystemMetrics:
     """Return aggregate routing and telemetry metrics."""
     orchestrator = get_orchestrator(request)
     return orchestrator.tracker.metrics()
+
+
+@router.post(
+    "/api/v1/benchmark/run",
+    response_model=BenchmarkRunReport,
+    status_code=status.HTTP_200_OK,
+    tags=["Benchmark"],
+)
+def run_benchmark_suite(request: Request) -> BenchmarkRunReport:
+    """Execute the reproducible assistive benchmark suite (Fixed vs Adaptive)."""
+    orchestrator = get_orchestrator(request)
+    runner = BenchmarkRunner(orchestrator)
+    return runner.run_suite(persist=True)
+
+
+@router.get(
+    "/api/v1/benchmark/latest",
+    response_model=BenchmarkRunReport,
+    tags=["Benchmark"],
+)
+def get_latest_benchmark(request: Request) -> BenchmarkRunReport:
+    """Retrieve the latest persisted benchmark suite run from SQLite."""
+    orchestrator = get_orchestrator(request)
+    report = orchestrator.tracker._store.get_latest_benchmark_run()
+    if report is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No benchmark runs recorded yet. POST /api/v1/benchmark/run first.",
+        )
+    return report
+
+
+@router.get("/api/v1/benchmark/export", tags=["Benchmark"])
+def export_latest_benchmark(
+    request: Request,
+    format: str = Query(default="json", pattern="^(json|csv)$"),
+) -> Response:
+    """Export the latest persisted benchmark suite run as JSON or CSV."""
+    orchestrator = get_orchestrator(request)
+    report = orchestrator.tracker._store.get_latest_benchmark_run()
+    if report is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No benchmark runs recorded yet. POST /api/v1/benchmark/run first.",
+        )
+
+    if format == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            [
+                "scenario_id",
+                "scenario_name",
+                "expected_behavior",
+                "adaptive_pathway_id",
+                "fixed_actual_latency_ms",
+                "adaptive_actual_latency_ms",
+                "latency_saved_ms",
+                "latency_savings_pct",
+                "fixed_cost_units",
+                "adaptive_cost_units",
+                "cost_saved_units",
+                "cost_savings_pct",
+                "fixed_model_invocations",
+                "adaptive_model_invocations",
+                "escalated_at_runtime",
+                "escalation_blocked_by_budget",
+                "safety_gate_satisfied",
+            ]
+        )
+        for s in report.scenarios:
+            writer.writerow(
+                [
+                    s.scenario_id,
+                    s.scenario_name,
+                    s.expected_behavior,
+                    s.adaptive_pathway_id,
+                    s.fixed_actual_latency_ms,
+                    s.adaptive_actual_latency_ms,
+                    s.latency_saved_ms,
+                    s.latency_savings_pct,
+                    s.fixed_cost_units,
+                    s.adaptive_cost_units,
+                    s.cost_saved_units,
+                    s.cost_savings_pct,
+                    s.fixed_model_invocations,
+                    s.adaptive_model_invocations,
+                    s.escalated_at_runtime,
+                    s.escalation_blocked_by_budget,
+                    s.safety_gate_satisfied,
+                ]
+            )
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f'attachment; filename="a11yroute_benchmark_{report.run_id}.csv"'
+            },
+        )
+
+    return Response(
+        content=report.model_dump_json(indent=2),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="a11yroute_benchmark_{report.run_id}.json"'
+        },
+    )

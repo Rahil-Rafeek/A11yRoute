@@ -496,3 +496,4 @@ class VlmReasonerAdapter:
             sources.append("raw_image_frame")
         sources.append(provider_mode)
         return sources
+

@@ -1,4 +1,5 @@
 import type {
+  BenchmarkRunReport,
   HealthResponse,
   ModelComponent,
   SystemMetrics,
@@ -88,6 +89,14 @@ export const api = {
     }
     return (await response.json()) as TaskExecutionResponse;
   },
+  runBenchmarkSuite: () =>
+    requestJson<BenchmarkRunReport>("/api/v1/benchmark/run", {
+      method: "POST",
+    }),
+  getLatestBenchmark: () =>
+    requestJson<BenchmarkRunReport>("/api/v1/benchmark/latest"),
+  getBenchmarkExportUrl: (format: "json" | "csv" = "json") =>
+    `${API_BASE_URL}/api/v1/benchmark/export?format=${format}`,
 };
 
 export { API_BASE_URL };

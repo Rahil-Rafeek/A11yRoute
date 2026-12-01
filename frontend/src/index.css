@@ -6,5 +6,40 @@
   body {
     font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
+
+  *:focus-visible {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
+  }
 }
 
+/* High-Contrast / Large-Text Accessibility Mode for Low-Vision Evaluation */
+html.a11y-high-contrast {
+  font-size: 18px;
+}
+
+html.a11y-high-contrast body,
+.a11y-high-contrast .min-h-screen {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+.a11y-high-contrast header,
+.a11y-high-contrast section,
+.a11y-high-contrast article,
+.a11y-high-contrast pre,
+.a11y-high-contrast table {
+  background-color: #09090b !important;
+  border-color: #fde047 !important;
+}
+
+.a11y-high-contrast .text-slate-400,
+.a11y-high-contrast .text-slate-500,
+.a11y-high-contrast .text-slate-300 {
+  color: #f8fafc !important;
+}
+
+.a11y-high-contrast *:focus-visible {
+  outline: 3px solid #fde047 !important;
+  outline-offset: 3px;
+}

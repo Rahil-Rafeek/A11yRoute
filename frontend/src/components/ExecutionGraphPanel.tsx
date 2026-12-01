@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -16,6 +16,7 @@ import {
   Scale,
   ShieldAlert,
   Sparkles,
+  Square,
   Volume2,
   Zap,
 } from "lucide-react";
@@ -76,6 +77,18 @@ function formatProviderBadge(
 export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
   result,
 }) => {
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const speechSupported =
+    typeof window !== "undefined" && "speechSynthesis" in window;
+
+  useEffect(() => {
+    return () => {
+      if (speechSupported) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [result?.task_id, speechSupported]);
+
   if (!result) {
     return (
       <section className="rounded-xl border border-slate-800 bg-slate-900/80 p-5">
@@ -122,6 +135,26 @@ export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
   const prunedIds = plan.skipped_components.filter(
     (id) => !(blockedStage && blockedStage.component_id === id)
   );
+
+  const handleToggleSpeech = () => {
+    if (!speechSupported || !assistive_response) return;
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const spokenText =
+      safety_warnings.length > 0
+        ? `${assistive_response} Warning: ${safety_warnings[0]}`
+        : assistive_response;
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.rate = 1.0;
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
+    window.speechSynthesis.speak(utterance);
+  };
 
   return (
     <section
@@ -228,6 +261,24 @@ export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
               </h3>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleToggleSpeech}
+                disabled={!speechSupported}
+                aria-label={
+                  isSpeaking
+                    ? "Stop speaking assistive output"
+                    : "Read aloud assistive wearable output"
+                }
+                className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/50 bg-cyan-500/15 px-3 py-1 text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isSpeaking ? (
+                  <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                ) : (
+                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {isSpeaking ? "Stop Audio" : "Read Aloud (Web Speech)"}
+              </button>
               <span
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${providerBadge.style}`}
               >

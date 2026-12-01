@@ -3,8 +3,9 @@
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
+from app.schemas.benchmark import BenchmarkRunReport
 from app.schemas.task import SystemMetrics, TaskExecutionResponse
 
 
@@ -66,6 +67,19 @@ class SQLiteHistoryStore:
                 """
                 CREATE INDEX IF NOT EXISTS idx_task_executions_submitted_at
                 ON task_executions (submitted_at DESC);
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS benchmark_runs (
+                    run_id TEXT PRIMARY KEY,
+                    executed_at TEXT NOT NULL,
+                    suite_duration_ms REAL NOT NULL,
+                    total_scenarios INTEGER NOT NULL,
+                    avg_latency_savings_pct REAL NOT NULL,
+                    avg_cost_savings_pct REAL NOT NULL,
+                    report_json TEXT NOT NULL
+                );
                 """
             )
             conn.commit()
@@ -197,3 +211,44 @@ class SQLiteHistoryStore:
             category_distribution=category_dist,
             risk_distribution=risk_dist,
         )
+
+    def insert_benchmark_run(self, report: BenchmarkRunReport) -> None:
+        report_json = report.model_dump_json()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO benchmark_runs (
+                    run_id,
+                    executed_at,
+                    suite_duration_ms,
+                    total_scenarios,
+                    avg_latency_savings_pct,
+                    avg_cost_savings_pct,
+                    report_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    report.run_id,
+                    report.executed_at.isoformat(),
+                    report.suite_duration_ms,
+                    report.aggregate.total_scenarios,
+                    report.aggregate.avg_latency_savings_pct,
+                    report.aggregate.avg_cost_savings_pct,
+                    report_json,
+                ),
+            )
+            conn.commit()
+
+    def get_latest_benchmark_run(self) -> Optional[BenchmarkRunReport]:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT report_json
+                FROM benchmark_runs
+                ORDER BY rowid DESC
+                LIMIT 1;
+                """
+            ).fetchone()
+        if not row:
+            return None
+        return BenchmarkRunReport.model_validate_json(row["report_json"])

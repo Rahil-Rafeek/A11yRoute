@@ -242,3 +242,64 @@ export interface SystemMetrics {
   category_distribution: Record<string, number>;
   risk_distribution: Record<string, number>;
 }
+
+export interface ScenarioBenchmarkResult {
+  scenario_id: string;
+  scenario_name: string;
+  expected_behavior: string;
+  has_image: boolean;
+  image_asset?: string | null;
+  fixed_stages_executed: string[];
+  fixed_actual_latency_ms: number;
+  fixed_cost_units: number;
+  fixed_model_invocations: number;
+  adaptive_pathway_id: string;
+  adaptive_pathway_name: string;
+  adaptive_stages_executed: string[];
+  adaptive_skipped_stages: string[];
+  adaptive_actual_latency_ms: number;
+  adaptive_cost_units: number;
+  adaptive_model_invocations: number;
+  escalated_at_runtime: boolean;
+  escalation_blocked_by_budget: boolean;
+  escalation_reasons: string[];
+  safety_gate_satisfied: boolean;
+  latency_saved_ms: number;
+  latency_savings_pct: number;
+  cost_saved_units: number;
+  cost_savings_pct: number;
+  model_calls_saved: number;
+}
+
+export interface BenchmarkAggregateMetrics {
+  total_scenarios: number;
+  fixed_total_latency_ms: number;
+  fixed_avg_latency_ms: number;
+  adaptive_total_latency_ms: number;
+  adaptive_avg_latency_ms: number;
+  total_latency_saved_ms: number;
+  avg_latency_savings_pct: number;
+  fixed_total_cost_units: number;
+  fixed_avg_cost_units: number;
+  adaptive_total_cost_units: number;
+  adaptive_avg_cost_units: number;
+  total_cost_saved_units: number;
+  avg_cost_savings_pct: number;
+  fixed_total_model_invocations: number;
+  adaptive_total_model_invocations: number;
+  model_invocations_saved_pct: number;
+  escalation_count: number;
+  escalation_rate_pct: number;
+  budget_blocked_count: number;
+  budget_blocked_rate_pct: number;
+  safety_gate_compliance_rate_pct: number;
+  pathway_distribution: Record<string, number>;
+}
+
+export interface BenchmarkRunReport {
+  run_id: string;
+  executed_at: string;
+  suite_duration_ms: number;
+  scenarios: ScenarioBenchmarkResult[];
+  aggregate: BenchmarkAggregateMetrics;
+}
