@@ -2,11 +2,33 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Default High-Contrast Black + Signal Yellow + Alert Red */
+  --c-canvas: 9 9 11;        /* #09090B Deep Matte Black */
+  --c-surface: 18 18 21;     /* #121215 Charcoal Obsidian */
+  --c-ink: 250 250 250;      /* #FAFAFA Crisp Off-White */
+  --c-muted: 161 161 170;    /* #A1A1AA Muted Silver */
+  --c-signal: 250 204 21;    /* #FACC15 Signal Yellow */
+  --c-signal-ink: 9 9 11;    /* #09090B Dark text on yellow */
+  --c-alert: 239 68 68;      /* #EF4444 Alert Red */
+}
+
+html.a11y-light-theme {
+  /* Optional Daylight Theme */
+  --c-canvas: 250 250 248;
+  --c-surface: 241 240 235;
+  --c-ink: 9 9 11;
+  --c-muted: 82 82 91;
+  --c-signal: 24 24 27;
+  --c-signal-ink: 250 250 248;
+  --c-alert: 220 38 38;
+}
+
 @layer base {
   html,
   body {
-    background-color: #F4F1EA;
-    color: #181816;
+    background-color: rgb(var(--c-canvas));
+    color: rgb(var(--c-ink));
     font-family: "Geist", -apple-system, sans-serif;
   }
 
@@ -18,14 +40,14 @@
   }
 
   *:focus-visible {
-    outline: 2px solid #D9381E;
+    outline: 2px solid rgb(var(--c-signal));
     outline-offset: 2px;
   }
 }
 
-/* Studio Motion Primitives */
 @keyframes voiceBar {
-  0%, 100% {
+  0%,
+  100% {
     transform: scaleY(0.3);
   }
   50% {
@@ -34,7 +56,8 @@
 }
 
 @keyframes pulseLine {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 0.35;
   }
   50% {
@@ -49,38 +72,4 @@
 
 .animate-pulse-line {
   animation: pulseLine 1.2s ease-in-out infinite;
-}
-
-/* Optional High-Contrast / Large-Text Accessibility Mode */
-html.a11y-high-contrast {
-  font-size: 18px;
-}
-
-html.a11y-high-contrast body,
-.a11y-high-contrast .studio-surface {
-  background-color: #000000 !important;
-  color: #FFFFFF !important;
-  border-color: #FACC15 !important;
-}
-
-.a11y-high-contrast header,
-.a11y-high-contrast section,
-.a11y-high-contrast article,
-.a11y-high-contrast pre,
-.a11y-high-contrast table,
-.a11y-high-contrast tr,
-.a11y-high-contrast td,
-.a11y-high-contrast th,
-.a11y-high-contrast div {
-  border-color: #FACC15 !important;
-}
-
-.a11y-high-contrast .text-\[\#6B6860\],
-.a11y-high-contrast .text-\[\#181816\] {
-  color: #FFFFFF !important;
-}
-
-.a11y-high-contrast *:focus-visible {
-  outline: 3px solid #FACC15 !important;
-  outline-offset: 3px;
 }

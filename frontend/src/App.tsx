@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, API_BASE_URL } from "./api/client";
 import { A11yLogo } from "./components/A11yLogo";
+import { AudioSavingsPanel } from "./components/AudioSavingsPanel";
 import { BenchmarkLabPanel } from "./components/BenchmarkLabPanel";
 import { HistoryMetricsPanel } from "./components/HistoryMetricsPanel";
 import { ModelRegistryPanel } from "./components/ModelRegistryPanel";
@@ -10,7 +11,8 @@ import {
 } from "./components/OpticalSpecimenViewport";
 import { RoutingLedgerPanel } from "./components/RoutingLedgerPanel";
 import {
-  BROADSHEET_PRESETS,
+  JUDGE_SCENARIOS,
+  type JudgeTestScenario,
   type SampleImageSpec,
   TaskSubmitPanel,
 } from "./components/TaskSubmitPanel";
@@ -23,18 +25,19 @@ import type {
   TaskRequestPayload,
 } from "./types/a11yroute";
 
-type ActiveTab = "studio" | "benchmark" | "registry" | "logs";
+type ActiveTab = "demo" | "benchmark" | "models_logs";
 
 const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const ALWAYS_VLM_LATENCY_MS = 1850;
-const ALWAYS_VLM_HOURLY_USD = 14.2;
+const THEME_STORAGE_KEY = "a11yroute_theme_high_contrast_v2";
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("studio");
-  const [highContrast, setHighContrast] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return localStorage.getItem("a11yroute_high_contrast_print_v1") === "true";
+  const [activeTab, setActiveTab] = useState<ActiveTab>("demo");
+  // Default strictly to High-Contrast Black + Yellow (`true`)
+  const [highContrastBlack, setHighContrastBlack] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === null ? true : saved === "true";
   });
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>("");
@@ -47,7 +50,7 @@ export function App() {
   const [benchmarkReport, setBenchmarkReport] = useState<BenchmarkRunReport | null>(null);
 
   const [taskPayload, setTaskPayload] = useState<TaskRequestPayload>(
-    BROADSHEET_PRESETS[0].payload
+    JUDGE_SCENARIOS[0].payload
   );
   const taskPayloadRef = useRef<TaskRequestPayload>(taskPayload);
   taskPayloadRef.current = taskPayload;
@@ -64,13 +67,13 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (highContrast) {
-      root.classList.add("a11y-high-contrast");
+    if (highContrastBlack) {
+      root.classList.remove("a11y-light-theme");
     } else {
-      root.classList.remove("a11y-high-contrast");
+      root.classList.add("a11y-light-theme");
     }
-    localStorage.setItem("a11yroute_high_contrast_print_v1", String(highContrast));
-  }, [highContrast]);
+    localStorage.setItem(THEME_STORAGE_KEY, String(highContrastBlack));
+  }, [highContrastBlack]);
 
   useEffect(() => {
     return () => {
@@ -106,8 +109,8 @@ export function App() {
     [previewUrl]
   );
 
-  const handleLoadSample = useCallback(
-    async (sample: SampleImageSpec) => {
+  const fetchSampleFile = useCallback(
+    async (sample: SampleImageSpec): Promise<File | null> => {
       try {
         setImageError(null);
         const resp = await fetch(sample.url);
@@ -115,10 +118,12 @@ export function App() {
         const blob = await resp.blob();
         const file = new File([blob], sample.filename, { type: sample.mimeType });
         handleSelectImage(file);
+        return file;
       } catch (err) {
         setImageError(
-          err instanceof Error ? err.message : "Failed to load optical specimen."
+          err instanceof Error ? err.message : "Failed to load sample image."
         );
+        return null;
       }
     },
     [handleSelectImage]
@@ -126,7 +131,7 @@ export function App() {
 
   useEffect(() => {
     if (!imageFile) {
-      handleLoadSample(BROADSHEET_PRESETS[0].sampleImage);
+      void fetchSampleFile(JUDGE_SCENARIOS[0].sampleImage);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -158,13 +163,13 @@ export function App() {
       setError(
         err instanceof Error
           ? `Runtime unreachable at ${API_BASE_URL}: ${err.message}`
-          : "Failed to connect to A11yRoute runtime."
+          : "Failed to connect to A11yRoute backend."
       );
     }
   }, [currentResult]);
 
   useEffect(() => {
-    loadDashboardData();
+    void loadDashboardData();
   }, [loadDashboardData]);
 
   const executeRouteRequest = useCallback(
@@ -178,12 +183,12 @@ export function App() {
         setCurrentResult(result);
 
         const escalationNote = result.plan.escalated_at_runtime
-          ? "Runtime contextual escalation triggered."
+          ? "Escalated to Cloud AI due to low confidence."
           : result.plan.escalation_blocked_by_budget
-            ? "Runtime escalation blocked by strict budget."
-            : "Completed on adaptive fast pathway.";
+            ? "Cloud AI escalation paused by Battery Saver."
+            : "Handled locally without Cloud AI.";
         setLiveAnnouncement(
-          `Routed to ${result.plan.pathway_name} in ${result.actual_total_latency_ms.toFixed(1)} milliseconds. ${escalationNote} ${result.assistive_response || ""}`
+          `Routed in ${result.actual_total_latency_ms.toFixed(0)} milliseconds. ${escalationNote} ${result.assistive_response || ""}`
         );
 
         const [h, hist, met] = await Promise.all([
@@ -195,7 +200,7 @@ export function App() {
         setHistory(hist);
         setMetrics(met);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to execute task.");
+        setError(err instanceof Error ? err.message : "Failed to analyze scene.");
       } finally {
         setIsSubmitting(false);
       }
@@ -209,6 +214,19 @@ export function App() {
       return;
     }
     await executeRouteRequest(payload, imageFile);
+  };
+
+  const handleRunScenario = async (scenario: JudgeTestScenario) => {
+    if (plateMode !== "webcam") {
+      const loadedFile = await fetchSampleFile(scenario.sampleImage);
+      await executeRouteRequest(scenario.payload, loadedFile);
+      return;
+    }
+    if (manualSnapRef.current) {
+      manualSnapRef.current();
+    } else {
+      await executeRouteRequest(scenario.payload, null);
+    }
   };
 
   const handleCaptureWebcamFrame = useCallback(
@@ -226,14 +244,14 @@ export function App() {
     try {
       setIsRunningBenchmark(true);
       setError(null);
-      setLiveAnnouncement("Running 8-scenario Fixed vs Adaptive benchmark suite.");
+      setLiveAnnouncement("Running 8-scenario Adaptive vs Always-Cloud benchmark.");
       const report = await api.runBenchmarkSuite();
       setBenchmarkReport(report);
       setLiveAnnouncement(
-        `Benchmark complete across ${report.aggregate.total_scenarios} scenarios. Saved ${report.aggregate.avg_cost_savings_pct}% compute cost and ${report.aggregate.avg_latency_savings_pct}% latency.`
+        `Benchmark finished across ${report.aggregate.total_scenarios} scenarios. Saved ${report.aggregate.avg_cost_savings_pct}% cost and ${report.aggregate.avg_latency_savings_pct}% latency.`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to run benchmark suite.");
+      setError(err instanceof Error ? err.message : "Failed to run benchmark.");
     } finally {
       setIsRunningBenchmark(false);
     }
@@ -241,124 +259,97 @@ export function App() {
 
   const handleSelectLogEntry = (item: TaskExecutionResponse) => {
     setCurrentResult(item);
-    setActiveTab("studio");
+    setActiveTab("demo");
   };
 
-  // Economics Bar Telemetry
-  const baseline = currentResult?.baseline_comparison;
-  const adaptiveLatencyMs = currentResult
-    ? currentResult.actual_total_latency_ms
-    : metrics && metrics.total_tasks_routed > 0
-      ? metrics.avg_actual_latency_ms
-      : 0;
-  const costRatio = baseline
-    ? Math.max(0.03, baseline.adaptive_cost_units / baseline.fixed_pipeline_cost_units)
-    : metrics && metrics.total_tasks_routed > 0
-      ? Math.max(0.03, 1 - metrics.avg_estimated_cost_savings_pct / 100)
-      : 0.14;
-  const projectedHourlyUsd = (ALWAYS_VLM_HOURLY_USD * costRatio).toFixed(2);
-  const latencySavedPct =
-    baseline?.latency_savings_pct ??
-    (metrics && metrics.total_tasks_routed > 0
-      ? metrics.avg_estimated_latency_savings_pct
-      : null);
-  const costSavedPct =
-    baseline?.cost_savings_pct ??
-    (metrics && metrics.total_tasks_routed > 0
-      ? metrics.avg_estimated_cost_savings_pct
-      : null);
-  const modelsPruned = baseline ? baseline.unnecessary_stages_avoided.length : null;
-  const isEscalatedOrBlocked =
-    Boolean(currentResult?.plan.escalated_at_runtime) ||
-    Boolean(currentResult?.plan.escalation_blocked_by_budget);
-
   return (
-    <div className="studio-surface min-h-screen bg-[#F4F1EA] text-[#181816]">
+    <div className="min-h-screen bg-canvas text-ink">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {liveAnnouncement}
       </div>
 
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-[#181816] focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:text-[#F4F1EA]"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-signal focus:px-4 focus:py-2 focus:font-sans focus:text-xs focus:font-bold focus:text-signal-ink"
       >
-        SKIP TO WORKBENCH
+        Skip to main content
       </a>
 
-      <div className="mx-auto min-h-screen max-w-[1440px] border-x border-[#181816]">
-        {/* Fixed 56px Top Masthead */}
-        <header className="flex h-14 items-center justify-between gap-4 border-b border-[#181816] px-6">
-          {/* Left: A11yLogo + A11yRoute + v0.3 */}
-          <div className="flex items-center gap-3">
-            <A11yLogo className="h-7 w-7 shrink-0" />
-            <div className="flex items-baseline gap-2">
-              <h1 className="font-sans text-xl font-semibold tracking-[-0.02em] text-[#181816]">
-                A11yRoute
-              </h1>
-              <span className="font-mono text-[11px] text-[#6B6860]">
-                v{health?.version || "0.3.0"}
-              </span>
+      <div className="mx-auto min-h-screen max-w-[1440px] border-x border-signal">
+        {/* Top Masthead bordered at bottom by 1px solid #FACC15 */}
+        <header className="border-b border-signal bg-surface px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            {/* Brand + Plain-English Subtitle */}
+            <div className="flex items-center gap-3.5">
+              <A11yLogo className="h-9 w-9 shrink-0" />
+              <div>
+                <div className="flex items-baseline gap-2.5">
+                  <h1 className="font-sans text-xl font-bold tracking-[-0.02em] text-ink">
+                    A11yRoute
+                  </h1>
+                  <span className="border border-signal/50 px-1.5 py-0.5 font-mono text-[10px] uppercase text-signal">
+                    {health ? "API Live" : "Offline"}
+                  </span>
+                  {isSpeaking && (
+                    <span className="border border-alert bg-alert/15 px-1.5 py-0.5 font-mono text-[10px] uppercase text-alert">
+                      Speaking
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 font-sans text-xs text-muted md:text-sm">
+                  Adaptive AI Vision for Assistive Wearables &mdash; Instant Local
+                  Safety, Cloud AI Only When Needed.
+                </p>
+              </div>
             </div>
-          </div>
 
-          {/* Center: Clean Horizontal Navigation Tabs */}
-          <nav
-            role="tablist"
-            aria-label="Workbench navigation"
-            className="flex h-full items-center gap-6 overflow-x-auto"
-          >
-            {(
-              [
-                { id: "studio", label: "Studio" },
-                { id: "benchmark", label: "Benchmark Lab" },
-                { id: "registry", label: "Model Registry" },
-                { id: "logs", label: "Execution Logs" },
-              ] as const
-            ).map((tab) => {
-              const selected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  role="tab"
-                  type="button"
-                  aria-selected={selected}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex h-full shrink-0 items-center border-b-2 font-sans text-xs font-medium transition ${
-                    selected
-                      ? "border-[#D9381E] font-semibold text-[#181816]"
-                      : "border-transparent text-[#6B6860] hover:text-[#181816]"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </nav>
+            {/* Right Controls: Simple Tabs + Contrast Mode Toggle */}
+            <div className="flex flex-wrap items-center gap-5">
+              <nav
+                role="tablist"
+                aria-label="Primary navigation"
+                className="flex items-center gap-5"
+              >
+                {(
+                  [
+                    { id: "demo", label: "Live Demo" },
+                    { id: "benchmark", label: "Benchmark Proof" },
+                    { id: "models_logs", label: "Models & Logs" },
+                  ] as const
+                ).map((tab) => {
+                  const selected = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      role="tab"
+                      type="button"
+                      aria-selected={selected}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`border-b-2 pb-1 font-sans text-sm font-semibold transition ${
+                        selected
+                          ? "border-signal text-signal"
+                          : "border-transparent text-muted hover:text-ink"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </nav>
 
-          {/* Right: Compact Mono Status Strip */}
-          <div className="hidden items-center gap-4 font-mono text-[11px] uppercase tracking-[0.1em] lg:flex">
-            <span className="tabular-nums text-[#181816]">
-              API {health ? "LIVE" : "OFFLINE"} ·{" "}
-              {currentResult ? `${currentResult.actual_total_latency_ms.toFixed(0)}MS` : "0MS"}
-            </span>
-            <span className="text-[#6B6860]">|</span>
-            <span className="text-[#6B6860]">ONNX 42.8MB</span>
-            <span className="text-[#6B6860]">|</span>
-            <span className={isSpeaking ? "font-semibold text-[#D9381E]" : "text-[#6B6860]"}>
-              {isSpeaking ? "SPEAKING" : "VOICE"}
-            </span>
-            <button
-              type="button"
-              aria-pressed={highContrast}
-              onClick={() => setHighContrast((prev) => !prev)}
-              className={`border-b pb-0.5 transition ${
-                highContrast
-                  ? "border-[#D9381E] font-semibold text-[#D9381E]"
-                  : "border-[#181816] text-[#181816] hover:border-[#D9381E] hover:text-[#D9381E]"
-              }`}
-            >
-              CONTRAST
-            </button>
+              <button
+                type="button"
+                aria-pressed={highContrastBlack}
+                onClick={() => setHighContrastBlack((prev) => !prev)}
+                className={`border px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider transition ${
+                  highContrastBlack
+                    ? "border-signal bg-signal font-semibold text-signal-ink"
+                    : "border-signal text-ink hover:bg-signal hover:text-signal-ink"
+                }`}
+              >
+                {highContrastBlack ? "Black / Yellow" : "Light Mode"}
+              </button>
+            </div>
           </div>
         </header>
 
@@ -366,99 +357,105 @@ export function App() {
           {error && (
             <div
               role="alert"
-              className="border-b border-[#D9381E] bg-[#EBE7DD] px-6 py-2.5 font-mono text-xs text-[#D9381E]"
+              className="border-b border-alert bg-alert/15 px-5 py-2.5 font-mono text-xs font-medium text-alert"
             >
-              [RUNTIME ERROR] {error}
+              [Notice] {error}
             </div>
           )}
 
-          {activeTab === "studio" && (
-            <div>
-              {/* Row 1 — 4-Cell Comparative Economics Bar */}
+          {activeTab === "demo" && (
+            <div className="grid grid-cols-1 border-b border-signal lg:grid-cols-12">
+              {/* STEP 1: WHAT THE CAMERA SEES */}
               <section
-                aria-label="Comparative economics telemetry"
-                className="grid grid-cols-2 divide-y divide-[#181816] border-b border-[#181816] lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+                aria-labelledby="step1-heading"
+                className="flex flex-col border-b border-signal lg:col-span-4 lg:border-b-0 lg:border-r"
               >
-                <div className="border-r border-[#181816] p-5 lg:border-r-0">
-                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-                    ALWAYS-VLM BASELINE
+                <div className="border-b border-signal bg-surface px-5 py-3">
+                  <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-signal">
+                    Step 1 of 3
                   </div>
-                  <div className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#181816]">
-                    {ALWAYS_VLM_LATENCY_MS.toLocaleString()} ms · $
-                    {ALWAYS_VLM_HOURLY_USD.toFixed(2)}/hr
-                  </div>
-                </div>
-
-                <div className="p-5">
-                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-                    A11YROUTE ADAPTIVE
-                  </div>
-                  <div
-                    className={`mt-1.5 font-mono text-lg font-semibold tabular-nums ${
-                      isEscalatedOrBlocked ? "text-[#D9381E]" : "text-[#181816]"
-                    }`}
+                  <h2
+                    id="step1-heading"
+                    className="font-sans text-base font-bold uppercase tracking-tight text-ink"
                   >
-                    {adaptiveLatencyMs > 0 ? `${adaptiveLatencyMs.toFixed(0)} ms` : "—"} · $
-                    {projectedHourlyUsd}/hr
-                  </div>
+                    What the Camera Sees
+                  </h2>
                 </div>
 
-                <div className="border-r border-[#181816] p-5 lg:border-r-0">
-                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-                    LATENCY &amp; COST SAVED
+                <OpticalSpecimenViewport
+                  result={currentResult}
+                  isSubmitting={isSubmitting}
+                  previewUrl={previewUrl}
+                  imageFile={imageFile}
+                  imageError={imageError}
+                  plateMode={plateMode}
+                  onChangePlateMode={setPlateMode}
+                  onSelectFile={handleSelectImage}
+                  onCaptureWebcamFrame={handleCaptureWebcamFrame}
+                  registerManualSnap={registerManualSnap}
+                />
+
+                <TaskSubmitPanel
+                  payload={taskPayload}
+                  onChangePayload={setTaskPayload}
+                  onSubmit={handleSubmitForm}
+                  onRunScenario={handleRunScenario}
+                  isWebcamMode={plateMode === "webcam"}
+                  isSubmitting={isSubmitting}
+                />
+              </section>
+
+              {/* STEP 2: HOW A11YROUTE DECIDED */}
+              <section
+                aria-labelledby="step2-heading"
+                className="flex flex-col border-b border-signal lg:col-span-4 lg:border-b-0 lg:border-r"
+              >
+                <div className="border-b border-signal bg-surface px-5 py-3">
+                  <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-signal">
+                    Step 2 of 3
                   </div>
-                  <div className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#181816]">
-                    {latencySavedPct !== null ? `${latencySavedPct}%` : "—"} ·{" "}
-                    {costSavedPct !== null ? `${costSavedPct}%` : "—"}
-                  </div>
+                  <h2
+                    id="step2-heading"
+                    className="font-sans text-base font-bold uppercase tracking-tight text-ink"
+                  >
+                    How A11yRoute Decided
+                  </h2>
                 </div>
 
-                <div className="p-5">
-                  <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-                    EDGE COMPUTE BUDGET
-                  </div>
-                  <div className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-[#181816]">
-                    {modelsPruned !== null ? `${modelsPruned} Models Pruned` : "—"} · ONNX CPU
-                  </div>
+                <div className="flex-1">
+                  <RoutingLedgerPanel
+                    result={currentResult}
+                    isSubmitting={isSubmitting}
+                  />
                 </div>
               </section>
 
-              {/* Row 2 — Primary Workspace Split (5 / 7 Columns) */}
-              <div className="grid grid-cols-1 border-b border-[#181816] lg:grid-cols-12">
-                {/* Left 5 Columns: Optical Specimen Viewport + Compact Controls */}
-                <div className="flex flex-col justify-between border-b border-[#181816] lg:col-span-5 lg:border-b-0 lg:border-r">
-                  <OpticalSpecimenViewport
-                    result={currentResult}
-                    isSubmitting={isSubmitting}
-                    previewUrl={previewUrl}
-                    imageFile={imageFile}
-                    imageError={imageError}
-                    plateMode={plateMode}
-                    onChangePlateMode={setPlateMode}
-                    onSelectFile={handleSelectImage}
-                    onCaptureWebcamFrame={handleCaptureWebcamFrame}
-                    registerManualSnap={registerManualSnap}
-                  />
-                  <TaskSubmitPanel
-                    payload={taskPayload}
-                    onChangePayload={setTaskPayload}
-                    onSubmit={handleSubmitForm}
-                    onLoadSample={handleLoadSample}
-                    isWebcamMode={plateMode === "webcam"}
-                    isSubmitting={isSubmitting}
-                    activeResult={currentResult}
-                  />
+              {/* STEP 3: WHAT THE USER HEARS & SAVINGS */}
+              <section
+                aria-labelledby="step3-heading"
+                className="flex flex-col lg:col-span-4"
+              >
+                <div className="border-b border-signal bg-surface px-5 py-3">
+                  <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-signal">
+                    Step 3 of 3
+                  </div>
+                  <h2
+                    id="step3-heading"
+                    className="font-sans text-base font-bold uppercase tracking-tight text-ink"
+                  >
+                    What the User Hears &amp; Savings
+                  </h2>
                 </div>
 
-                {/* Right 7 Columns: Assistive Output + Neural Routing Ledger */}
-                <div className="flex flex-col lg:col-span-7">
-                  <RoutingLedgerPanel
+                <div className="flex-1">
+                  <AudioSavingsPanel
                     result={currentResult}
+                    metrics={metrics}
                     isSubmitting={isSubmitting}
                     onSpeechStateChange={setIsSpeaking}
                   />
                 </div>
-              </div>
+              </section>
             </div>
           )}
 
@@ -472,15 +469,16 @@ export function App() {
             />
           )}
 
-          {activeTab === "registry" && <ModelRegistryPanel models={models} />}
-
-          {activeTab === "logs" && (
-            <HistoryMetricsPanel
-              metrics={metrics}
-              history={history}
-              selectedTaskId={currentResult?.task_id}
-              onSelectHistory={handleSelectLogEntry}
-            />
+          {activeTab === "models_logs" && (
+            <div className="divide-y divide-signal">
+              <ModelRegistryPanel models={models} />
+              <HistoryMetricsPanel
+                metrics={metrics}
+                history={history}
+                selectedTaskId={currentResult?.task_id}
+                onSelectHistory={handleSelectLogEntry}
+              />
+            </div>
           )}
         </main>
       </div>

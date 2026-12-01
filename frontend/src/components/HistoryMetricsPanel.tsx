@@ -35,62 +35,62 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
   }, [history, query, filter]);
 
   return (
-    <div className="divide-y divide-[#181816]">
-      <section aria-labelledby="metrics-heading" className="divide-y divide-[#181816]">
-        <div className="flex flex-wrap items-end justify-between gap-4 p-6">
+    <div className="divide-y divide-signal">
+      <section aria-labelledby="metrics-heading" className="divide-y divide-signal">
+        <div className="flex flex-wrap items-end justify-between gap-4 bg-surface p-6">
           <div>
-            <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-              01 // PERSISTENT SQLITE TELEMETRY
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-signal">
+              Persistent SQLite History
             </span>
             <h2
               id="metrics-heading"
-              className="mt-1 font-sans text-2xl font-semibold tracking-[-0.02em] text-[#181816]"
+              className="mt-1 font-sans text-2xl font-bold tracking-[-0.02em] text-ink"
             >
-              Execution Logs
+              Recent Routing Logs &amp; Totals
             </h2>
           </div>
-          <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-            SQLITE3 · WAL MODE
+          <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
+            Click any row to inspect in Live Demo
           </span>
         </div>
 
-        <div className="grid grid-cols-2 divide-x divide-y divide-[#181816] sm:grid-cols-4 sm:divide-y-0">
+        <div className="grid grid-cols-2 divide-x divide-y divide-signal sm:grid-cols-4 sm:divide-y-0">
           <div className="p-5">
-            <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-              TASKS ROUTED
+            <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
+              Scenes Analyzed
             </div>
-            <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#181816]">
+            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-ink">
               {metrics?.total_tasks_routed ?? 0}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[#6B6860]">
-              {metrics?.total_images_processed ?? 0} imgs ·{" "}
-              {metrics?.total_escalations ?? 0} escalated
+            <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
+              {metrics?.total_images_processed ?? 0} images ·{" "}
+              <span className="text-alert">{metrics?.total_escalations ?? 0} escalated</span>
             </div>
           </div>
           <div className="p-5">
-            <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-              AVG ACTUAL LATENCY
+            <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
+              Avg Response Time
             </div>
-            <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#181816]">
+            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-signal">
               {metrics ? `${metrics.avg_actual_latency_ms} ms` : "0 ms"}
             </div>
-            <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[#6B6860]">
-              orch: {metrics?.avg_orchestration_latency_ms ?? 0} ms
+            <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
+              Router overhead: {metrics?.avg_orchestration_latency_ms ?? 0} ms
             </div>
           </div>
           <div className="p-5">
-            <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-              AVG LATENCY SAVED
+            <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
+              Avg Latency Saved
             </div>
-            <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#181816]">
+            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-ink">
               {metrics ? `${metrics.avg_estimated_latency_savings_pct}%` : "0%"}
             </div>
           </div>
           <div className="p-5">
-            <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-              AVG COST SAVED
+            <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
+              Avg Battery Saved
             </div>
-            <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#D9381E]">
+            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-signal">
               {metrics ? `${metrics.avg_estimated_cost_savings_pct}%` : "0%"}
             </div>
           </div>
@@ -99,71 +99,67 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
 
       <section aria-labelledby="history-heading" className="p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-baseline gap-3">
-            <h3
-              id="history-heading"
-              className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]"
-            >
-              02 // RECORDED TRACES ({filteredHistory.length})
-            </h3>
-          </div>
+          <h3
+            id="history-heading"
+            className="font-mono text-[11px] font-semibold uppercase tracking-wider text-signal"
+          >
+            Recorded Sessions ({filteredHistory.length})
+          </h3>
 
-          <div className="flex flex-wrap items-center gap-5">
+          <div className="flex flex-wrap items-center gap-4">
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter by task or pathway..."
+              placeholder="Search logs..."
               aria-label="Search execution logs"
-              className="w-56 border-b border-[#181816] bg-transparent py-1 font-mono text-xs text-[#181816] placeholder-[#6B6860] focus:border-[#D9381E] focus:outline-none"
+              className="w-56 border border-signal/50 bg-surface px-3 py-1 font-mono text-xs text-ink placeholder-muted focus:border-signal focus:outline-none"
             />
 
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em]">
+            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider">
               {(
                 [
-                  { id: "all", label: "ALL" },
-                  { id: "with_image", label: "IMAGES" },
-                  { id: "escalated", label: "ESCALATED" },
-                  { id: "blocked", label: "BLOCKED" },
+                  { id: "all", label: "All" },
+                  { id: "with_image", label: "Images" },
+                  { id: "escalated", label: "Escalated" },
+                  { id: "blocked", label: "Blocked" },
                 ] as const
-              ).map((f, i) => (
-                <React.Fragment key={f.id}>
-                  {i > 0 && <span className="text-[#6B6860]">/</span>}
-                  <button
-                    type="button"
-                    onClick={() => setFilter(f.id)}
-                    className={`pb-0.5 transition ${
-                      filter === f.id
-                        ? "border-b-2 border-[#D9381E] font-semibold text-[#181816]"
-                        : "text-[#6B6860] hover:text-[#181816]"
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                </React.Fragment>
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFilter(f.id)}
+                  className={`border px-2 py-0.5 transition ${
+                    filter === f.id
+                      ? "border-signal bg-signal font-semibold text-signal-ink"
+                      : "border-signal/30 text-muted hover:border-signal hover:text-ink"
+                  }`}
+                >
+                  {f.label}
+                </button>
               ))}
             </div>
           </div>
         </div>
 
         {filteredHistory.length === 0 ? (
-          <p className="py-10 text-center text-xs text-[#6B6860]">
-            No matching execution traces recorded yet.
+          <p className="py-10 text-center text-xs text-muted">
+            No matching execution logs recorded yet.
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse border-t border-b border-[#181816] text-left text-xs">
+            <table className="w-full border-collapse border-y border-signal text-left text-xs">
               <thead>
-                <tr className="border-b border-[#181816] font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6860]">
-                  <th className="py-2.5 pr-4 font-normal">Task Request</th>
-                  <th className="py-2.5 pr-4 font-normal">Pathway</th>
+                <tr className="border-b border-signal font-mono text-[11px] uppercase tracking-wider text-muted">
+                  <th className="py-2.5 pr-4 font-normal">Scene Prompt</th>
+                  <th className="py-2.5 pr-4 font-normal">Chosen Route</th>
                   <th className="py-2.5 pr-4 font-normal">Risk</th>
-                  <th className="py-2.5 pr-4 text-right font-normal">Est / Actual</th>
-                  <th className="py-2.5 pr-4 text-right font-normal">Cost Saved</th>
-                  <th className="py-2.5 font-normal">Status</th>
+                  <th className="py-2.5 pr-4 text-right font-normal">Response</th>
+                  <th className="py-2.5 pr-4 text-right font-normal">Battery Saved</th>
+                  <th className="py-2.5 font-normal">Outcome</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#181816]/30">
+              <tbody className="divide-y divide-signal/25">
                 {filteredHistory.map((item) => {
                   const isSelected = item.task_id === selectedTaskId;
                   return (
@@ -171,48 +167,49 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
                       key={item.task_id}
                       onClick={() => onSelectHistory(item)}
                       className={`cursor-pointer transition ${
-                        isSelected ? "bg-[#EBE7DD]" : "hover:bg-[#181816]/5"
+                        isSelected ? "bg-surface" : "hover:bg-surface/60"
                       }`}
                     >
                       <td className="max-w-xs py-3 pr-4">
-                        <div className="truncate font-medium text-[#181816]">
+                        <div className="truncate font-medium text-ink">
                           {item.task_description}
                         </div>
-                        <div className="font-mono text-[10px] text-[#6B6860]">
+                        <div className="font-mono text-[10px] text-muted">
                           {item.profile.task_category}
                           {item.image_filename ? ` · ${item.image_filename}` : ""}
                         </div>
                       </td>
-                      <td className="py-3 pr-4 font-mono text-[11px] text-[#181816]">
-                        {item.plan.pathway_id}
+                      <td className="py-3 pr-4 font-mono text-[11px] text-ink">
+                        {item.plan.pathway_name}
                       </td>
-                      <td className="py-3 pr-4 font-mono text-[11px] uppercase text-[#6B6860]">
+                      <td
+                        className={`py-3 pr-4 font-mono text-[11px] uppercase ${
+                          item.risk.risk_level === "high" ||
+                          item.risk.risk_level === "critical"
+                            ? "font-semibold text-alert"
+                            : "text-muted"
+                        }`}
+                      >
                         {item.risk.risk_level}
                       </td>
-                      <td className="py-3 pr-4 text-right font-mono text-[11px] tabular-nums">
-                        <span className="text-[#6B6860]">
-                          {item.plan.estimated_total_latency_ms}
-                        </span>{" "}
-                        /{" "}
-                        <span className="font-semibold text-[#181816]">
-                          {item.actual_total_latency_ms.toFixed(1)} ms
-                        </span>
+                      <td className="py-3 pr-4 text-right font-mono text-[11px] font-semibold tabular-nums text-signal">
+                        {item.actual_total_latency_ms.toFixed(0)} ms
                       </td>
-                      <td className="py-3 pr-4 text-right font-mono text-[11px] font-semibold tabular-nums text-[#D9381E]">
-                        -{item.plan.estimated_cost_savings_pct}%
+                      <td className="py-3 pr-4 text-right font-mono text-[11px] font-semibold tabular-nums text-signal">
+                        {item.plan.estimated_cost_savings_pct}% saved
                       </td>
                       <td className="py-3">
                         {item.plan.escalated_at_runtime ? (
-                          <span className="inline-block border border-[#D9381E] bg-[#D9381E] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#F4F1EA]">
-                            ESCALATED
+                          <span className="inline-block border border-alert bg-alert/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-alert">
+                            Escalated
                           </span>
                         ) : item.plan.escalation_blocked_by_budget ? (
-                          <span className="inline-block border border-[#D9381E] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#D9381E]">
-                            BLOCKED
+                          <span className="inline-block border border-alert px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-alert">
+                            Battery Cap
                           </span>
                         ) : (
-                          <span className="inline-block border border-[#181816] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#181816]">
-                            FAST-PATH
+                          <span className="inline-block border border-signal px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-signal">
+                            Fast Local
                           </span>
                         )}
                       </td>
