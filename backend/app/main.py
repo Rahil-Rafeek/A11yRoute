@@ -2,6 +2,7 @@
 
 import logging
 from contextlib import asynccontextmanager
+from typing import Optional
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -19,36 +20,41 @@ logger = setup_logging(settings.log_level)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize shared orchestration engine on startup."""
-    app.state.orchestrator = OrchestrationEngine()
+    """Initialize shared orchestration engine on startup (lazy ML model loading)."""
+    db_path = getattr(app.state, "db_path", None)
+    app.state.orchestrator = OrchestrationEngine(db_path=db_path)
     counts = app.state.orchestrator.registry.counts_by_status()
     logger.info(
-        "Started %s v%s (%s) | executable=%d configured=%d",
+        "Started %s v%s (%s) | executable=%d configured=%d | db=%s",
         settings.app_name,
         settings.app_version,
         settings.app_env,
         counts["executable"],
         counts["configured"],
+        app.state.orchestrator.tracker._store.db_path,
     )
     yield
     logger.info("Shutting down %s", settings.app_name)
 
 
-def create_app() -> FastAPI:
+def create_app(db_path: Optional[str] = None) -> FastAPI:
     """Construct and configure the FastAPI application instance."""
+    current_settings = get_settings()
     application = FastAPI(
         title="A11yRoute API",
         description=(
             "Adaptive AI Inference Orchestration for Assistive Technology "
             "(SNH-AI-02: NeuroRoute)"
         ),
-        version=settings.app_version,
+        version=current_settings.app_version,
         lifespan=lifespan,
     )
+    if db_path is not None:
+        application.state.db_path = db_path
 
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origin_list,
+        allow_origins=current_settings.cors_origin_list,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -96,4 +102,3 @@ if __name__ == "__main__":
         port=settings.backend_port,
         reload=True,
     )
-

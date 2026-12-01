@@ -10,15 +10,23 @@ def test_registry_distinguishes_executable_and_configured_components() -> None:
     assert len(all_models) >= 5
 
     counts = registry.counts_by_status()
-    assert counts[AvailabilityStatus.EXECUTABLE.value] == 2
-    assert counts[AvailabilityStatus.CONFIGURED.value] == 3
+    assert counts[AvailabilityStatus.EXECUTABLE.value] == 4
+    assert counts[AvailabilityStatus.CONFIGURED.value] == 1
 
     yolo = registry.get("yolov8n_detector")
     assert yolo is not None
-    assert yolo.availability_status == AvailabilityStatus.CONFIGURED
+    assert yolo.availability_status == AvailabilityStatus.EXECUTABLE
     assert "object_detection" in yolo.capabilities
+
+    ocr = registry.get("paddleocr_reader")
+    assert ocr is not None
+    assert ocr.availability_status == AvailabilityStatus.EXECUTABLE
+    assert "text_extraction" in ocr.capabilities
+
+    vlm = registry.get("vlm_contextual_reasoner")
+    assert vlm is not None
+    assert vlm.availability_status == AvailabilityStatus.CONFIGURED
 
     triage = registry.get("fast_heuristic_triage")
     assert triage is not None
     assert triage.availability_status == AvailabilityStatus.EXECUTABLE
-

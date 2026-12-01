@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from enum import Enum
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -205,14 +205,55 @@ class ExecutionPlan(BaseModel):
     decision_rationale: List[str]
 
 
+class DetectedObject(BaseModel):
+    """Single object detection emitted by YOLOv8n."""
+
+    label: str
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    bbox: List[float] = Field(..., min_length=4, max_length=4)
+
+
+class VisionOutput(BaseModel):
+    """Structured real vision inference output."""
+
+    detections: List[DetectedObject]
+    object_count: int = Field(..., ge=0)
+    inference_ms: float = Field(..., ge=0.0)
+    model_load_ms: Optional[float] = Field(default=None, ge=0.0)
+    device: str = "cpu"
+    image_width: Optional[int] = None
+    image_height: Optional[int] = None
+
+
+class OcrLine(BaseModel):
+    """Single extracted text line with bounding box and confidence."""
+
+    text: str
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    bbox: List[float] = Field(..., min_length=4, max_length=4)
+
+
+class OcrOutput(BaseModel):
+    """Structured real OCR inference output."""
+
+    lines: List[OcrLine]
+    line_count: int = Field(..., ge=0)
+    full_text: str
+    avg_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    inference_ms: float = Field(..., ge=0.0)
+    model_load_ms: Optional[float] = Field(default=None, ge=0.0)
+    engine: str = "rapidocr_onnxruntime"
+
+
 class StageExecutionResult(BaseModel):
-    """Execution status of an individual stage during Day 1 orchestration."""
+    """Execution status of an individual stage during orchestration."""
 
     component_id: str
     component_name: str
-    status: str  # "executed" | "planned_not_integrated"
+    status: str  # "executed" | "missing_input" | "planned_not_integrated" | "error"
     detail: str
     measured_ms: float
+    output: Optional[Dict[str, Any]] = None
 
 
 class VerificationReport(BaseModel):
@@ -240,6 +281,13 @@ class TaskExecutionResponse(BaseModel):
     execution_stages: List[StageExecutionResult]
     verification: VerificationReport
     orchestration_latency_ms: float
+    actual_total_latency_ms: float = 0.0
+    has_image: bool = False
+    image_filename: Optional[str] = None
+    image_width: Optional[int] = None
+    image_height: Optional[int] = None
+    vision_output: Optional[VisionOutput] = None
+    ocr_output: Optional[OcrOutput] = None
 
 
 class HealthResponse(BaseModel):
@@ -259,8 +307,10 @@ class SystemMetrics(BaseModel):
 
     total_tasks_routed: int
     avg_orchestration_latency_ms: float
+    avg_actual_latency_ms: float = 0.0
     avg_estimated_latency_savings_pct: float
     avg_estimated_cost_savings_pct: float
+    total_images_processed: int = 0
     pathway_distribution: dict[str, int]
     category_distribution: dict[str, int]
     risk_distribution: dict[str, int]

@@ -1,7 +1,8 @@
 """Model and component registry for A11yRoute.
 
-Explicitly distinguishes components that are executable on Day 1 from
-external ML components that are configured as Day 2-3 integration targets.
+Explicitly distinguishes components that are locally executable (triage,
+YOLOv8n object detection, PP-OCR ONNX reader, safety verifier) from external
+or heavy ML components configured for Day 3 integration (VLM reasoning).
 """
 
 from typing import Dict, List, Optional
@@ -49,11 +50,11 @@ def _default_components() -> List[ModelComponent]:
             capabilities=["object_detection", "spatial_bounding", "obstacle_localization"],
             expected_cost_units=1.2,
             expected_latency_ms=65,
-            availability_status=AvailabilityStatus.CONFIGURED,
-            execution_method="ultralytics_onnx_pending_day2",
+            availability_status=AvailabilityStatus.EXECUTABLE,
+            execution_method="ultralytics_yolov8n_local",
             documentation_note=(
-                "Configured target for Day 2: lightweight 80-class COCO object and "
-                "obstacle localization (~65 ms CPU reference estimate). Not yet integrated."
+                "Active Day 2: lightweight 80-class COCO YOLOv8n object and obstacle "
+                "detector with lazy singleton loading."
             ),
         ),
         ModelComponent(
@@ -67,11 +68,11 @@ def _default_components() -> List[ModelComponent]:
             capabilities=["text_extraction", "document_layout", "sign_reading"],
             expected_cost_units=1.8,
             expected_latency_ms=140,
-            availability_status=AvailabilityStatus.CONFIGURED,
-            execution_method="paddleocr_local_pending_day2",
+            availability_status=AvailabilityStatus.EXECUTABLE,
+            execution_method="rapidocr_onnxruntime_ppocr",
             documentation_note=(
-                "Configured target for Day 2: bilingual/multi-line text detection and "
-                "recognition for labels, signs, and documents. Not yet integrated."
+                "Active Day 2: PP-OCR ONNX text detection and recognition via "
+                "rapidocr-onnxruntime (Python 3.14 macOS arm64 compatible)."
             ),
         ),
         ModelComponent(

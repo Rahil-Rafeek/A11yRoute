@@ -1,65 +1,27 @@
-"""In-memory execution history and orchestration telemetry tracker."""
+"""SQLite-backed execution history and orchestration telemetry tracker."""
 
-from collections import Counter
-from typing import List
+from typing import List, Optional
 
+from app.core.config import get_settings
 from app.schemas.task import SystemMetrics, TaskExecutionResponse
+from app.storage.sqlite_store import SQLiteHistoryStore
 
 
 class BenchmarkTracker:
-    """Stores routed task executions and computes live aggregate metrics."""
+    """Persists routed task executions in SQLite and computes aggregate metrics."""
 
-    def __init__(self, max_history: int = 100) -> None:
-        self._history: List[TaskExecutionResponse] = []
-        self._max_history = max_history
+    def __init__(self, db_path: Optional[str] = None) -> None:
+        resolved_path = db_path or get_settings().database_path
+        self._store = SQLiteHistoryStore(resolved_path)
 
     def record(self, item: TaskExecutionResponse) -> None:
-        self._history.insert(0, item)
-        if len(self._history) > self._max_history:
-            self._history = self._history[: self._max_history]
+        self._store.insert(item)
 
     def list_history(self, limit: int = 25) -> List[TaskExecutionResponse]:
-        return self._history[:limit]
+        return self._store.list_recent(limit=limit)
 
     def total_count(self) -> int:
-        return len(self._history)
+        return self._store.total_count()
 
     def metrics(self) -> SystemMetrics:
-        count = len(self._history)
-        if count == 0:
-            return SystemMetrics(
-                total_tasks_routed=0,
-                avg_orchestration_latency_ms=0.0,
-                avg_estimated_latency_savings_pct=0.0,
-                avg_estimated_cost_savings_pct=0.0,
-                pathway_distribution={},
-                category_distribution={},
-                risk_distribution={},
-            )
-
-        avg_orch = round(
-            sum(item.orchestration_latency_ms for item in self._history) / count, 3
-        )
-        avg_lat_sav = round(
-            sum(item.plan.estimated_latency_savings_pct for item in self._history) / count,
-            1,
-        )
-        avg_cost_sav = round(
-            sum(item.plan.estimated_cost_savings_pct for item in self._history) / count,
-            1,
-        )
-
-        pathway_dist = dict(Counter(item.plan.pathway_id for item in self._history))
-        category_dist = dict(Counter(item.profile.task_category.value for item in self._history))
-        risk_dist = dict(Counter(item.risk.risk_level.value for item in self._history))
-
-        return SystemMetrics(
-            total_tasks_routed=count,
-            avg_orchestration_latency_ms=avg_orch,
-            avg_estimated_latency_savings_pct=avg_lat_sav,
-            avg_estimated_cost_savings_pct=avg_cost_sav,
-            pathway_distribution=pathway_dist,
-            category_distribution=category_dist,
-            risk_distribution=risk_dist,
-        )
-
+        return self._store.compute_metrics()

@@ -1,10 +1,13 @@
 """Core configuration management for A11yRoute backend."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import List
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -12,7 +15,7 @@ class Settings(BaseSettings):
 
     app_name: str = Field(default="A11yRoute", description="Application name")
     app_env: str = Field(default="development", description="Runtime environment")
-    app_version: str = Field(default="0.1.0", description="Semantic version")
+    app_version: str = Field(default="0.2.0", description="Semantic version")
     api_prefix: str = Field(default="/api/v1", description="API route prefix")
     log_level: str = Field(default="INFO", description="Logging level")
 
@@ -28,6 +31,22 @@ class Settings(BaseSettings):
     )
     default_max_cost_units: float = Field(
         default=5.0, gt=0, description="Default balanced compute cost budget"
+    )
+
+    # Day 2: Persistence & Local ML Inference Configuration
+    database_path: str = Field(
+        default=str(BACKEND_ROOT / "a11yroute.db"),
+        description="SQLite database file path for execution history and telemetry",
+    )
+    yolo_model_path: str = Field(
+        default=str(BACKEND_ROOT / "yolov8n.pt"),
+        description="Path to local YOLOv8n weights file",
+    )
+    yolo_conf_threshold: float = Field(
+        default=0.25, ge=0.05, le=0.95, description="Confidence threshold for YOLOv8n detections"
+    )
+    max_upload_bytes: int = Field(
+        default=10 * 1024 * 1024, ge=1024, description="Maximum uploaded image size in bytes"
     )
 
     model_config = SettingsConfigDict(

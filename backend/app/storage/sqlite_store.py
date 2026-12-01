@@ -1,0 +1,174 @@
+"""SQLite persistence layer for A11yRoute execution traces and telemetry."""
+
+import sqlite3
+import threading
+from pathlib import Path
+from typing import Dict, List
+
+from app.schemas.task import SystemMetrics, TaskExecutionResponse
+
+
+class SQLiteHistoryStore:
+    """Thread-safe SQLite store persisting routed tasks and aggregate metrics."""
+
+    def __init__(self, db_path: str) -> None:
+        self.db_path = db_path
+        self._lock = threading.Lock()
+        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._init_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_schema(self) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS task_executions (
+                    task_id TEXT PRIMARY KEY,
+                    submitted_at TEXT NOT NULL,
+                    task_description TEXT NOT NULL,
+                    modality TEXT NOT NULL,
+                    environment TEXT NOT NULL,
+                    task_category TEXT NOT NULL,
+                    complexity_score REAL NOT NULL,
+                    risk_level TEXT NOT NULL,
+                    pathway_id TEXT NOT NULL,
+                    estimated_latency_ms INTEGER NOT NULL,
+                    actual_latency_ms REAL NOT NULL,
+                    orchestration_latency_ms REAL NOT NULL,
+                    estimated_latency_savings_pct REAL NOT NULL,
+                    estimated_cost_savings_pct REAL NOT NULL,
+                    has_image INTEGER NOT NULL DEFAULT 0,
+                    response_json TEXT NOT NULL
+                );
+                """
+            )
+            conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_task_executions_submitted_at
+                ON task_executions (submitted_at DESC);
+                """
+            )
+            conn.commit()
+
+    def insert(self, item: TaskExecutionResponse) -> None:
+        payload_json = item.model_dump_json()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO task_executions (
+                    task_id,
+                    submitted_at,
+                    task_description,
+                    modality,
+                    environment,
+                    task_category,
+                    complexity_score,
+                    risk_level,
+                    pathway_id,
+                    estimated_latency_ms,
+                    actual_latency_ms,
+                    orchestration_latency_ms,
+                    estimated_latency_savings_pct,
+                    estimated_cost_savings_pct,
+                    has_image,
+                    response_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    item.task_id,
+                    item.submitted_at.isoformat(),
+                    item.task_description,
+                    item.modality.value,
+                    item.environment.value,
+                    item.profile.task_category.value,
+                    item.profile.complexity_score,
+                    item.risk.risk_level.value,
+                    item.plan.pathway_id,
+                    item.plan.estimated_total_latency_ms,
+                    item.actual_total_latency_ms,
+                    item.orchestration_latency_ms,
+                    item.plan.estimated_latency_savings_pct,
+                    item.plan.estimated_cost_savings_pct,
+                    1 if item.has_image else 0,
+                    payload_json,
+                ),
+            )
+            conn.commit()
+
+    def list_recent(self, limit: int = 25) -> List[TaskExecutionResponse]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT response_json
+                FROM task_executions
+                ORDER BY rowid DESC
+                LIMIT ?;
+                """,
+                (limit,),
+            ).fetchall()
+        return [TaskExecutionResponse.model_validate_json(row["response_json"]) for row in rows]
+
+    def total_count(self) -> int:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT COUNT(*) AS cnt FROM task_executions;").fetchone()
+        return int(row["cnt"]) if row else 0
+
+    def compute_metrics(self) -> SystemMetrics:
+        with self._lock, self._connect() as conn:
+            agg = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS cnt,
+                    COALESCE(AVG(orchestration_latency_ms), 0.0) AS avg_orch,
+                    COALESCE(AVG(actual_latency_ms), 0.0) AS avg_actual,
+                    COALESCE(AVG(estimated_latency_savings_pct), 0.0) AS avg_lat_sav,
+                    COALESCE(AVG(estimated_cost_savings_pct), 0.0) AS avg_cost_sav,
+                    COALESCE(SUM(has_image), 0) AS total_images
+                FROM task_executions;
+                """
+            ).fetchone()
+
+            count = int(agg["cnt"]) if agg else 0
+            if count == 0:
+                return SystemMetrics(
+                    total_tasks_routed=0,
+                    avg_orchestration_latency_ms=0.0,
+                    avg_actual_latency_ms=0.0,
+                    avg_estimated_latency_savings_pct=0.0,
+                    avg_estimated_cost_savings_pct=0.0,
+                    total_images_processed=0,
+                    pathway_distribution={},
+                    category_distribution={},
+                    risk_distribution={},
+                )
+
+            pathway_rows = conn.execute(
+                "SELECT pathway_id, COUNT(*) AS cnt FROM task_executions GROUP BY pathway_id;"
+            ).fetchall()
+            category_rows = conn.execute(
+                "SELECT task_category, COUNT(*) AS cnt FROM task_executions GROUP BY task_category;"
+            ).fetchall()
+            risk_rows = conn.execute(
+                "SELECT risk_level, COUNT(*) AS cnt FROM task_executions GROUP BY risk_level;"
+            ).fetchall()
+
+        pathway_dist: Dict[str, int] = {row["pathway_id"]: int(row["cnt"]) for row in pathway_rows}
+        category_dist: Dict[str, int] = {row["task_category"]: int(row["cnt"]) for row in category_rows}
+        risk_dist: Dict[str, int] = {row["risk_level"]: int(row["cnt"]) for row in risk_rows}
+
+        return SystemMetrics(
+            total_tasks_routed=count,
+            avg_orchestration_latency_ms=round(float(agg["avg_orch"]), 3),
+            avg_actual_latency_ms=round(float(agg["avg_actual"]), 2),
+            avg_estimated_latency_savings_pct=round(float(agg["avg_lat_sav"]), 1),
+            avg_estimated_cost_savings_pct=round(float(agg["avg_cost_sav"]), 1),
+            total_images_processed=int(agg["total_images"]),
+            pathway_distribution=pathway_dist,
+            category_distribution=category_dist,
+            risk_distribution=risk_dist,
+        )

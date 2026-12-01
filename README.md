@@ -2,7 +2,7 @@
 
 **Hackathon:** SpectoV National Hackathon (SNH'26)  
 **Problem Statement:** SNH-AI-02 — NeuroRoute: Self-Optimizing AI Inference Architecture  
-**Status:** Day 1 Foundation & Core Orchestration Complete
+**Status:** Day 2 Real Vision, OCR, Image Pipeline & SQLite Persistence Complete
 
 ---
 
@@ -10,12 +10,16 @@
 
 A11yRoute is an adaptive AI inference orchestration system designed for assistive-technology workloads. Instead of sending every request through a single expensive fixed pipeline (e.g., running Object Detection + OCR + Vision-Language reasoning on every frame), A11yRoute profiles each incoming task's complexity, safety risk, and computational budget, then dynamically selects the minimal capable execution pathway.
 
-### Day 1 Honesty & Scope
+### Day 2 Scope & Real Inference Honesty
 
-On **Day 1**, A11yRoute delivers the complete orchestration backbone, transparent rule-based task profiler, risk assessor, model registry, adaptive routing planner, and connected React + FastAPI dashboard:
+On **Day 2**, A11yRoute adds real local vision & OCR adapters, multipart image upload, and SQLite persistence (`a11yroute.db`), optimized for 8 GB Apple Silicon via lazy singleton loading:
 
-- **Executable on Day 1:** `fast_heuristic_triage` (in-process deterministic intent/metadata triage) and `safety_policy_verifier` (deterministic plan & safety gate verifier).
-- **Configured (Pending Days 2–3):** `yolov8n_detector` (Ultralytics YOLOv8n target), `paddleocr_reader` (PaddleOCR PP-OCRv4 target), and `vlm_contextual_reasoner` (Vision-Language Model target). Day 1 does **not** fabricate ML model predictions; configured ML stages are explicitly reported as `planned_not_integrated`.
+- **Executable Components (4):**
+  - `fast_heuristic_triage` (in-process deterministic intent/metadata triage)
+  - `yolov8n_detector` (real Ultralytics YOLOv8n 80-class COCO detector, lazy-loaded)
+  - `paddleocr_reader` (real PP-OCR ONNX text extraction via `rapidocr-onnxruntime` + `onnxruntime` — chosen for Python 3.14 arm64 macOS compatibility where `paddlepaddle` lacks cp314 wheels)
+  - `safety_policy_verifier` (deterministic plan & safety gate verifier)
+- **Configured (Pending Day 3):** `vlm_contextual_reasoner` remains `configured` (`planned_not_integrated`). Visual tasks without an uploaded image report `missing_input` honestly rather than fabricating detections or text.
 
 ---
 
