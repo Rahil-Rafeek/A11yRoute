@@ -22,7 +22,7 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
               Model &amp; Component Registry
             </h2>
             <p className="text-xs text-slate-400">
-              Distinguishes executable Day 2 local models (YOLOv8n, PP-OCR ONNX) from Day 3 VLM escalation.
+              All 5 orchestration, perception, reasoning, and verification components are executable.
             </p>
           </div>
         </div>

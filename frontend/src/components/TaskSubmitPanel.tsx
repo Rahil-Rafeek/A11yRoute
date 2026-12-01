@@ -52,6 +52,12 @@ const SAMPLE_IMAGES: SampleImageOption[] = [
     filename: "exit_sign.png",
     mimeType: "image/png",
   },
+  {
+    label: "Blurry Frame (Escalate)",
+    url: "/samples/blurry_dark_frame.png",
+    filename: "blurry_dark_frame.png",
+    mimeType: "image/png",
+  },
 ];
 
 const PRESETS: Preset[] = [
@@ -104,13 +110,25 @@ const PRESETS: Preset[] = [
     },
   },
   {
-    label: "Low-Budget Crosswalk",
+    label: "Blurry Escalation",
+    sampleImage: SAMPLE_IMAGES[3],
     payload: {
-      task_description:
-        "Explain if the street crosswalk ahead is safe with vehicles nearby",
+      task_description: "Locate any chair or obstacle ahead",
       modality: "image",
-      environment: "street_crossing",
-      safety_critical: true,
+      environment: "indoor",
+      safety_critical: false,
+      budget_tier: "balanced",
+      image_metadata: { low_light: true, motion_blur: true, high_clutter: false },
+    },
+  },
+  {
+    label: "Low-Budget Blocked",
+    sampleImage: SAMPLE_IMAGES[3],
+    payload: {
+      task_description: "Detect any obstacle or curb ahead",
+      modality: "image",
+      environment: "indoor",
+      safety_critical: false,
       budget_tier: "low",
       image_metadata: { low_light: false, motion_blur: false, high_clutter: false },
     },

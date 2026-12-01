@@ -177,6 +177,8 @@ class PlanNode(BaseModel):
     expected_cost_units: float
     selection_reason: str
     depends_on: List[str] = Field(default_factory=list)
+    triggered_by_escalation: bool = False
+    escalation_reason: Optional[str] = None
 
 
 class PlanEdge(BaseModel):
@@ -203,6 +205,10 @@ class ExecutionPlan(BaseModel):
     budget_status: BudgetStatus
     skipped_components: List[str]
     decision_rationale: List[str]
+    escalated_at_runtime: bool = False
+    escalation_reasons: List[str] = Field(default_factory=list)
+    escalation_blocked_by_budget: bool = False
+    budget_block_reason: Optional[str] = None
 
 
 class DetectedObject(BaseModel):
@@ -245,15 +251,48 @@ class OcrOutput(BaseModel):
     engine: str = "rapidocr_onnxruntime"
 
 
+class VlmOutput(BaseModel):
+    """Structured contextual reasoning output from VLM API or local evidence synthesizer."""
+
+    assistive_response: str
+    reasoning_summary: str
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    safety_warnings: List[str] = Field(default_factory=list)
+    evidence_sources: List[str] = Field(default_factory=list)
+    provider_mode: str  # "gemini_api" | "openrouter_api" | "local_evidence_synthesizer"
+    inference_latency_ms: float = Field(..., ge=0.0)
+
+
+class BaselineComparison(BaseModel):
+    """Side-by-side comparison of fixed all-stage baseline vs adaptive pathway."""
+
+    fixed_pipeline_stages: List[str]
+    fixed_pipeline_latency_ms: int
+    fixed_pipeline_cost_units: float
+    adaptive_executed_stages: List[str]
+    adaptive_skipped_stages: List[str]
+    adaptive_escalated_stages: List[str]
+    adaptive_estimated_latency_ms: int
+    adaptive_actual_latency_ms: float
+    adaptive_cost_units: float
+    latency_saved_vs_fixed_ms: float
+    latency_savings_pct: float
+    cost_units_saved: float
+    cost_savings_pct: float
+    unnecessary_stages_avoided: List[str]
+
+
 class StageExecutionResult(BaseModel):
     """Execution status of an individual stage during orchestration."""
 
     component_id: str
     component_name: str
-    status: str  # "executed" | "missing_input" | "planned_not_integrated" | "error"
+    status: str  # "executed" | "escalated_executed" | "missing_input" | "blocked_by_budget" | "planned_not_integrated" | "error"
     detail: str
     measured_ms: float
     output: Optional[Dict[str, Any]] = None
+    triggered_by_escalation: bool = False
+    escalation_reason: Optional[str] = None
 
 
 class VerificationReport(BaseModel):
@@ -288,6 +327,10 @@ class TaskExecutionResponse(BaseModel):
     image_height: Optional[int] = None
     vision_output: Optional[VisionOutput] = None
     ocr_output: Optional[OcrOutput] = None
+    vlm_output: Optional[VlmOutput] = None
+    assistive_response: Optional[str] = None
+    safety_warnings: List[str] = Field(default_factory=list)
+    baseline_comparison: Optional[BaselineComparison] = None
 
 
 class HealthResponse(BaseModel):
@@ -311,6 +354,8 @@ class SystemMetrics(BaseModel):
     avg_estimated_latency_savings_pct: float
     avg_estimated_cost_savings_pct: float
     total_images_processed: int = 0
+    total_escalations: int = 0
+    total_budget_blocked_escalations: int = 0
     pathway_distribution: dict[str, int]
     category_distribution: dict[str, int]
     risk_distribution: dict[str, int]

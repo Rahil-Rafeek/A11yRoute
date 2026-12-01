@@ -3,26 +3,34 @@
 import logging
 import time
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 
 from PIL import Image
 
 from app.benchmarking.tracker import BenchmarkTracker
 from app.budget.manager import BudgetManager
-from app.execution.engine import ExecutionEngine
+from app.execution.engine import ExecutionBundle, ExecutionEngine
 from app.profiler.complexity import TaskProfiler
 from app.registry.models import ModelRegistry
 from app.risk.assessment import RiskAssessor
-from app.routing.planner import AdaptiveRoutingPlanner
-from app.schemas.task import ImageMetadata, TaskExecutionResponse, TaskRequest
+from app.routing.planner import FIXED_BASELINE_IDS, AdaptiveRoutingPlanner
+from app.schemas.task import (
+    BaselineComparison,
+    ExecutionPlan,
+    ImageMetadata,
+    RiskAssessment,
+    TaskExecutionResponse,
+    TaskRequest,
+)
 from app.verification.confidence import PlanVerifier
 
 logger = logging.getLogger("a11yroute.orchestrator")
 
 
 class OrchestrationEngine:
-    """Coordinates the end-to-end adaptive inference routing and execution workflow."""
+    """Coordinates the end-to-end closed-loop adaptive inference routing workflow."""
 
     def __init__(
         self,
@@ -68,17 +76,34 @@ class OrchestrationEngine:
         profile = self.profiler.profile(effective_request)
         risk = self.risk_assessor.assess(effective_request, profile)
         budget = self.budget_manager.resolve(effective_request)
-        plan = self.planner.plan(profile=profile, risk=risk, budget=budget)
+        initial_plan = self.planner.plan(profile=profile, risk=risk, budget=budget)
+
         bundle = self.execution_engine.execute_plan(
             request=effective_request,
             profile=profile,
-            plan=plan,
+            plan=initial_plan,
+            risk=risk,
+            budget=budget,
+            registry=self.registry,
             image=image,
         )
-        verification = self.verifier.verify(profile=profile, risk=risk, plan=plan)
+        final_plan = bundle.plan
+        verification = self.verifier.verify(profile=profile, risk=risk, plan=final_plan)
 
         orchestration_ms = round((time.perf_counter() - start) * 1000.0, 3)
         actual_total_ms = round(sum(stage.measured_ms for stage in bundle.stages), 2)
+
+        baseline_comparison = self._build_baseline_comparison(
+            plan=final_plan,
+            bundle=bundle,
+            actual_total_ms=actual_total_ms,
+        )
+        assistive_response, safety_warnings = self._build_assistive_summary(
+            request=effective_request,
+            risk=risk,
+            bundle=bundle,
+            image=image,
+        )
 
         response = TaskExecutionResponse(
             task_id=task_id,
@@ -89,7 +114,7 @@ class OrchestrationEngine:
             profile=profile,
             risk=risk,
             budget=budget,
-            plan=plan,
+            plan=final_plan,
             execution_stages=bundle.stages,
             verification=verification,
             orchestration_latency_ms=orchestration_ms,
@@ -100,17 +125,115 @@ class OrchestrationEngine:
             image_height=image.height if image is not None else None,
             vision_output=bundle.vision_output,
             ocr_output=bundle.ocr_output,
+            vlm_output=bundle.vlm_output,
+            assistive_response=assistive_response,
+            safety_warnings=safety_warnings,
+            baseline_comparison=baseline_comparison,
         )
         self.tracker.record(response)
 
         logger.info(
-            "Routed %s -> pathway=%s category=%s has_image=%s est_ms=%d actual_ms=%.2f total_ms=%.3f",
+            "Routed %s -> pathway=%s escalated=%s blocked=%s est_ms=%d actual_ms=%.2f",
             task_id,
-            plan.pathway_id,
-            profile.task_category.value,
-            image is not None,
-            plan.estimated_total_latency_ms,
+            final_plan.pathway_id,
+            final_plan.escalated_at_runtime,
+            final_plan.escalation_blocked_by_budget,
+            final_plan.estimated_total_latency_ms,
             actual_total_ms,
-            orchestration_ms,
         )
         return response
+
+    @staticmethod
+    def _build_baseline_comparison(
+        plan: ExecutionPlan,
+        bundle: ExecutionBundle,
+        actual_total_ms: float,
+    ) -> BaselineComparison:
+        executed_stages = [
+            s.component_id
+            for s in bundle.stages
+            if s.status in {"executed", "escalated_executed"}
+        ]
+        escalated_stages = [
+            n.component_id for n in plan.nodes if n.triggered_by_escalation
+        ]
+        unnecessary_avoided = [
+            cid for cid in FIXED_BASELINE_IDS if cid in plan.skipped_components
+        ]
+
+        fixed_lat = plan.fixed_baseline_latency_ms
+        fixed_cost = plan.fixed_baseline_cost_units
+        lat_saved_ms = round(fixed_lat - actual_total_ms, 2)
+        cost_saved = round(fixed_cost - plan.estimated_total_cost_units, 2)
+
+        return BaselineComparison(
+            fixed_pipeline_stages=list(FIXED_BASELINE_IDS),
+            fixed_pipeline_latency_ms=fixed_lat,
+            fixed_pipeline_cost_units=fixed_cost,
+            adaptive_executed_stages=executed_stages,
+            adaptive_skipped_stages=list(plan.skipped_components),
+            adaptive_escalated_stages=escalated_stages,
+            adaptive_estimated_latency_ms=plan.estimated_total_latency_ms,
+            adaptive_actual_latency_ms=actual_total_ms,
+            adaptive_cost_units=plan.estimated_total_cost_units,
+            latency_saved_vs_fixed_ms=lat_saved_ms,
+            latency_savings_pct=plan.estimated_latency_savings_pct,
+            cost_units_saved=cost_saved,
+            cost_savings_pct=plan.estimated_cost_savings_pct,
+            unnecessary_stages_avoided=unnecessary_avoided,
+        )
+
+    @staticmethod
+    def _build_assistive_summary(
+        request: TaskRequest,
+        risk: RiskAssessment,
+        bundle: ExecutionBundle,
+        image: Optional[Image.Image],
+    ) -> tuple[str, List[str]]:
+        if bundle.vlm_output is not None:
+            warnings = list(dict.fromkeys(bundle.vlm_output.safety_warnings + bundle.extra_warnings))
+            return bundle.vlm_output.assistive_response, warnings
+
+        parts: List[str] = []
+        warnings: List[str] = list(bundle.extra_warnings)
+
+        if bundle.vision_output is not None:
+            if bundle.vision_output.object_count > 0:
+                counts = Counter(d.label for d in bundle.vision_output.detections)
+                top_conf = max(d.confidence for d in bundle.vision_output.detections)
+                items = [
+                    f"{cnt} {lbl}" if cnt > 1 else f"1 {lbl}"
+                    for lbl, cnt in counts.most_common(5)
+                ]
+                parts.append(
+                    f"Fast-path object scan detected {', '.join(items)} "
+                    f"(top confidence {int(round(top_conf * 100))}%)."
+                )
+            else:
+                parts.append("Object detector found 0 recognizable COCO objects in frame.")
+
+        if bundle.ocr_output is not None:
+            if bundle.ocr_output.line_count > 0:
+                compact = " | ".join(l.text for l in bundle.ocr_output.lines[:5] if l.text)
+                parts.append(
+                    f"Fast-path OCR extracted {bundle.ocr_output.line_count} line(s): \"{compact}\"."
+                )
+            else:
+                parts.append("OCR reader found 0 readable text lines in frame.")
+
+        if image is None and not parts:
+            parts.append(
+                "No visual frame was attached; upload an image to run real perception."
+            )
+            if request.modality.value != "text":
+                warnings.append("Missing image input: visual stages did not execute.")
+
+        if bundle.plan.escalation_blocked_by_budget and bundle.plan.budget_block_reason:
+            parts.append(bundle.plan.budget_block_reason)
+
+        if risk.uncertainty_flags:
+            warnings.append(
+                f"Input uncertainty flags present: {', '.join(risk.uncertainty_flags)}."
+            )
+
+        return " ".join(parts).strip(), list(dict.fromkeys(warnings))

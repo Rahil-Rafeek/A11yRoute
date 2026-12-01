@@ -95,7 +95,7 @@ def test_real_ocr_inference_on_generated_text_image(tmp_path: Path) -> None:
     assert ocr_stage["output"]["line_count"] == data["ocr_output"]["line_count"]
 
 
-def test_missing_image_graceful_handling_and_vlm_stays_configured(tmp_path: Path) -> None:
+def test_missing_image_graceful_handling_with_executable_vlm_fallback(tmp_path: Path) -> None:
     app = create_app(db_path=str(tmp_path / "missing.db"))
     with TestClient(app) as client:
         resp = client.post(
@@ -118,7 +118,10 @@ def test_missing_image_graceful_handling_and_vlm_stays_configured(tmp_path: Path
     stages_by_id = {s["component_id"]: s for s in data["execution_stages"]}
     assert stages_by_id["yolov8n_detector"]["status"] == "missing_input"
     assert stages_by_id["paddleocr_reader"]["status"] == "missing_input"
-    assert stages_by_id["vlm_contextual_reasoner"]["status"] == "planned_not_integrated"
+    assert stages_by_id["vlm_contextual_reasoner"]["status"] == "executed"
+    assert data["vlm_output"] is not None
+    assert data["vlm_output"]["provider_mode"] == "local_evidence_synthesizer"
+    assert data["vlm_output"]["confidence"] < 0.50
 
 
 def test_invalid_image_upload_returns_422(tmp_path: Path) -> None:
@@ -168,3 +171,4 @@ def test_sqlite_persistence_across_backend_restarts(tmp_path: Path) -> None:
         assert metrics["total_tasks_routed"] == 1
         assert metrics["total_images_processed"] == 1
         assert metrics["avg_actual_latency_ms"] > 0.0
+

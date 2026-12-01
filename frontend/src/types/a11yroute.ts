@@ -85,6 +85,8 @@ export interface PlanNode {
   expected_cost_units: number;
   selection_reason: string;
   depends_on: string[];
+  triggered_by_escalation?: boolean;
+  escalation_reason?: string | null;
 }
 
 export interface PlanEdge {
@@ -107,6 +109,10 @@ export interface ExecutionPlan {
   budget_status: BudgetStatus;
   skipped_components: string[];
   decision_rationale: string[];
+  escalated_at_runtime?: boolean;
+  escalation_reasons?: string[];
+  escalation_blocked_by_budget?: boolean;
+  budget_block_reason?: string | null;
 }
 
 export interface DetectedObject {
@@ -141,6 +147,33 @@ export interface OcrOutput {
   engine: string;
 }
 
+export interface VlmOutput {
+  assistive_response: string;
+  reasoning_summary: string;
+  confidence: number;
+  safety_warnings: string[];
+  evidence_sources: string[];
+  provider_mode: string;
+  inference_latency_ms: number;
+}
+
+export interface BaselineComparison {
+  fixed_pipeline_stages: string[];
+  fixed_pipeline_latency_ms: number;
+  fixed_pipeline_cost_units: number;
+  adaptive_executed_stages: string[];
+  adaptive_skipped_stages: string[];
+  adaptive_escalated_stages: string[];
+  adaptive_estimated_latency_ms: number;
+  adaptive_actual_latency_ms: number;
+  adaptive_cost_units: number;
+  latency_saved_vs_fixed_ms: number;
+  latency_savings_pct: number;
+  cost_units_saved: number;
+  cost_savings_pct: number;
+  unnecessary_stages_avoided: string[];
+}
+
 export interface StageExecutionResult {
   component_id: string;
   component_name: string;
@@ -148,6 +181,8 @@ export interface StageExecutionResult {
   detail: string;
   measured_ms: number;
   output?: Record<string, unknown> | null;
+  triggered_by_escalation?: boolean;
+  escalation_reason?: string | null;
 }
 
 export interface VerificationReport {
@@ -178,6 +213,10 @@ export interface TaskExecutionResponse {
   image_height?: number | null;
   vision_output?: VisionOutput | null;
   ocr_output?: OcrOutput | null;
+  vlm_output?: VlmOutput | null;
+  assistive_response?: string | null;
+  safety_warnings?: string[];
+  baseline_comparison?: BaselineComparison | null;
 }
 
 export interface HealthResponse {
@@ -197,6 +236,8 @@ export interface SystemMetrics {
   avg_estimated_latency_savings_pct: number;
   avg_estimated_cost_savings_pct: number;
   total_images_processed: number;
+  total_escalations?: number;
+  total_budget_blocked_escalations?: number;
   pathway_distribution: Record<string, number>;
   category_distribution: Record<string, number>;
   risk_distribution: Record<string, number>;

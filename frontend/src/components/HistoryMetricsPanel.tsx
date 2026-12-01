@@ -42,7 +42,8 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
               {metrics?.total_tasks_routed ?? 0}
             </div>
             <div className="mt-0.5 text-[10px] text-slate-500">
-              {metrics?.total_images_processed ?? 0} with images
+              {metrics?.total_images_processed ?? 0} imgs ·{" "}
+              {metrics?.total_escalations ?? 0} escalated
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
@@ -132,6 +133,16 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
                       {item.task_description}
                     </span>
                     <div className="flex items-center gap-1.5">
+                      {item.plan.escalated_at_runtime && (
+                        <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
+                          escalated
+                        </span>
+                      )}
+                      {item.plan.escalation_blocked_by_budget && (
+                        <span className="rounded bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] text-rose-200">
+                          blocked
+                        </span>
+                      )}
                       {item.has_image && (
                         <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
                           {item.image_filename || "image"}

@@ -9,7 +9,7 @@ from app.schemas.task import SystemMetrics, TaskExecutionResponse
 
 
 class SQLiteHistoryStore:
-    """Thread-safe SQLite store persisting routed tasks and aggregate metrics."""
+    """Thread-safe SQLite store persisting routed tasks, escalations, and metrics."""
 
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
@@ -43,10 +43,25 @@ class SQLiteHistoryStore:
                     estimated_latency_savings_pct REAL NOT NULL,
                     estimated_cost_savings_pct REAL NOT NULL,
                     has_image INTEGER NOT NULL DEFAULT 0,
+                    escalated_at_runtime INTEGER NOT NULL DEFAULT 0,
+                    escalation_blocked_by_budget INTEGER NOT NULL DEFAULT 0,
                     response_json TEXT NOT NULL
                 );
                 """
             )
+            existing_cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(task_executions);").fetchall()
+            }
+            if "escalated_at_runtime" not in existing_cols:
+                conn.execute(
+                    "ALTER TABLE task_executions ADD COLUMN escalated_at_runtime INTEGER NOT NULL DEFAULT 0;"
+                )
+            if "escalation_blocked_by_budget" not in existing_cols:
+                conn.execute(
+                    "ALTER TABLE task_executions ADD COLUMN escalation_blocked_by_budget INTEGER NOT NULL DEFAULT 0;"
+                )
+
             conn.execute(
                 """
                 CREATE INDEX IF NOT EXISTS idx_task_executions_submitted_at
@@ -76,8 +91,10 @@ class SQLiteHistoryStore:
                     estimated_latency_savings_pct,
                     estimated_cost_savings_pct,
                     has_image,
+                    escalated_at_runtime,
+                    escalation_blocked_by_budget,
                     response_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
                 (
                     item.task_id,
@@ -95,6 +112,8 @@ class SQLiteHistoryStore:
                     item.plan.estimated_latency_savings_pct,
                     item.plan.estimated_cost_savings_pct,
                     1 if item.has_image else 0,
+                    1 if item.plan.escalated_at_runtime else 0,
+                    1 if item.plan.escalation_blocked_by_budget else 0,
                     payload_json,
                 ),
             )
@@ -128,7 +147,9 @@ class SQLiteHistoryStore:
                     COALESCE(AVG(actual_latency_ms), 0.0) AS avg_actual,
                     COALESCE(AVG(estimated_latency_savings_pct), 0.0) AS avg_lat_sav,
                     COALESCE(AVG(estimated_cost_savings_pct), 0.0) AS avg_cost_sav,
-                    COALESCE(SUM(has_image), 0) AS total_images
+                    COALESCE(SUM(has_image), 0) AS total_images,
+                    COALESCE(SUM(escalated_at_runtime), 0) AS total_escalations,
+                    COALESCE(SUM(escalation_blocked_by_budget), 0) AS total_blocked
                 FROM task_executions;
                 """
             ).fetchone()
@@ -142,6 +163,8 @@ class SQLiteHistoryStore:
                     avg_estimated_latency_savings_pct=0.0,
                     avg_estimated_cost_savings_pct=0.0,
                     total_images_processed=0,
+                    total_escalations=0,
+                    total_budget_blocked_escalations=0,
                     pathway_distribution={},
                     category_distribution={},
                     risk_distribution={},
@@ -168,6 +191,8 @@ class SQLiteHistoryStore:
             avg_estimated_latency_savings_pct=round(float(agg["avg_lat_sav"]), 1),
             avg_estimated_cost_savings_pct=round(float(agg["avg_cost_sav"]), 1),
             total_images_processed=int(agg["total_images"]),
+            total_escalations=int(agg["total_escalations"]),
+            total_budget_blocked_escalations=int(agg["total_blocked"]),
             pathway_distribution=pathway_dist,
             category_distribution=category_dist,
             risk_distribution=risk_dist,

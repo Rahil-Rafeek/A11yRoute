@@ -1,8 +1,8 @@
 """Model and component registry for A11yRoute.
 
-Explicitly distinguishes components that are locally executable (triage,
-YOLOv8n object detection, PP-OCR ONNX reader, safety verifier) from external
-or heavy ML components configured for Day 3 integration (VLM reasoning).
+All 5 core components (triage, YOLOv8n detector, PP-OCR reader, VLM contextual
+reasoner with free-tier API + local fallback, and safety verifier) are
+executable as of Day 3.
 """
 
 from typing import Dict, List, Optional
@@ -88,11 +88,11 @@ def _default_components() -> List[ModelComponent]:
             capabilities=["contextual_reasoning", "semantic_synthesis", "ambiguity_resolution"],
             expected_cost_units=6.0,
             expected_latency_ms=950,
-            availability_status=AvailabilityStatus.CONFIGURED,
-            execution_method="vlm_adapter_pending_day3",
+            availability_status=AvailabilityStatus.EXECUTABLE,
+            execution_method="vlm_api_with_local_evidence_fallback",
             documentation_note=(
-                "Configured target for Day 3: high-cost multimodal reasoning for complex "
-                "or ambiguous scenes. Escalated only when cheaper stages are insufficient."
+                "Active Day 3: supports free-tier Gemini/OpenRouter VLM APIs with automatic "
+                "fallback to local Evidence-Grounded Assistive Synthesizer when offline or keyless."
             ),
         ),
         ModelComponent(

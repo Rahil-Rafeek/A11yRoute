@@ -112,3 +112,4 @@ class YoloDetectorAdapter:
             image_width=rgb_image.width,
             image_height=rgb_image.height,
         )
+

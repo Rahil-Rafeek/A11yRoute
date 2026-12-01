@@ -1,7 +1,9 @@
 import React from "react";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
+  Ban,
   Box,
   CheckCircle2,
   Clock,
@@ -10,6 +12,12 @@ import {
   GitBranch,
   ImageOff,
   Info,
+  Layers,
+  Scale,
+  ShieldAlert,
+  Sparkles,
+  Volume2,
+  Zap,
 } from "lucide-react";
 import type { TaskExecutionResponse } from "../types/a11yroute";
 
@@ -23,6 +31,48 @@ const BUDGET_STATUS_STYLES: Record<string, string> = {
   over_budget_warning: "border-rose-500/40 bg-rose-500/10 text-rose-300",
 };
 
+const COMPONENT_DISPLAY_NAMES: Record<string, string> = {
+  fast_heuristic_triage: "Fast Heuristic Triage",
+  yolov8n_detector: "YOLOv8n Detector",
+  paddleocr_reader: "PP-OCR Reader",
+  vlm_contextual_reasoner: "VLM Contextual Reasoner",
+  safety_policy_verifier: "Safety Policy Verifier",
+};
+
+function formatProviderBadge(
+  providerMode?: string,
+  blockedByBudget?: boolean
+): { label: string; style: string } {
+  if (blockedByBudget && !providerMode) {
+    return {
+      label: "Escalation Blocked (Budget Cap)",
+      style: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+    };
+  }
+  if (providerMode === "gemini_api") {
+    return {
+      label: "VLM API · Gemini",
+      style: "border-indigo-400/50 bg-indigo-500/20 text-indigo-200",
+    };
+  }
+  if (providerMode === "openrouter_api") {
+    return {
+      label: "VLM API · OpenRouter",
+      style: "border-indigo-400/50 bg-indigo-500/20 text-indigo-200",
+    };
+  }
+  if (providerMode === "local_evidence_synthesizer") {
+    return {
+      label: "Local Evidence Synthesizer",
+      style: "border-amber-500/40 bg-amber-500/15 text-amber-200",
+    };
+  }
+  return {
+    label: "Fast-Path Perception Output",
+    style: "border-emerald-500/40 bg-emerald-500/15 text-emerald-200",
+  };
+}
+
 export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
   result,
 }) => {
@@ -30,11 +80,11 @@ export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
     return (
       <section className="rounded-xl border border-slate-800 bg-slate-900/80 p-5">
         <h2 className="text-base font-semibold text-white">
-          Selected Execution Pathway &amp; Real Inference Results
+          Selected Execution Pathway &amp; Assistive Output
         </h2>
         <p className="mt-2 text-xs text-slate-400">
-          The dynamically selected computational DAG, Estimated vs. Actual latency,
-          and real YOLOv8n / PP-OCR outputs will appear here.
+          Submit a task above to inspect closed-loop pathway routing, runtime VLM
+          escalation, fixed-vs-adaptive savings, and assistive guidance.
         </p>
       </section>
     );
@@ -52,19 +102,34 @@ export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
     image_height,
     vision_output,
     ocr_output,
+    vlm_output,
+    assistive_response,
+    safety_warnings = [],
+    baseline_comparison,
   } = result;
 
   const stageMap = new Map(execution_stages.map((s) => [s.component_id, s]));
+  const blockedStage = execution_stages.find((s) => s.status === "blocked_by_budget");
   const missingInputStages = execution_stages.filter(
     (s) => s.status === "missing_input"
+  );
+  const providerBadge = formatProviderBadge(
+    vlm_output?.provider_mode,
+    plan.escalation_blocked_by_budget
+  );
+
+  // Skipped stages excluding any blocked stage already displayed explicitly
+  const prunedIds = plan.skipped_components.filter(
+    (id) => !(blockedStage && blockedStage.component_id === id)
   );
 
   return (
     <section
       aria-labelledby="execution-graph-heading"
-      className="rounded-xl border border-slate-800 bg-slate-900/80 p-5 shadow-lg"
+      className="space-y-5 rounded-xl border border-slate-800 bg-slate-900/80 p-5 shadow-lg"
     >
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      {/* Header + Estimated vs Actual Latency + Compute Cost */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <GitBranch className="h-4 w-4 text-cyan-400" aria-hidden="true" />
@@ -79,6 +144,18 @@ export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
             >
               {plan.budget_status.replace(/_/g, " ")}
             </span>
+            {plan.escalated_at_runtime && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/60 bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+                <Zap className="h-3 w-3" aria-hidden="true" />
+                escalated at runtime
+              </span>
+            )}
+            {plan.escalation_blocked_by_budget && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/50 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-200">
+                <Ban className="h-3 w-3" aria-hidden="true" />
+                escalation blocked by budget
+              </span>
+            )}
             {has_image && image_filename && (
               <span className="rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[11px] text-cyan-300">
                 {image_filename}
@@ -92,7 +169,6 @@ export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
           </p>
         </div>
 
-        {/* Estimated vs Actual Latency Side-by-Side + Compute Cost */}
         <div className="grid grid-cols-3 gap-2 text-right">
           <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5">
             <div className="text-[11px] text-slate-400">Estimated Latency</div>
@@ -132,112 +208,367 @@ export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
         </div>
       </div>
 
-      {/* Visual Execution Pathway Graph */}
-      <div className="mb-5 overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/80 p-4">
-        <div className="flex min-w-max items-stretch gap-3">
-          {plan.nodes.map((node, idx) => {
-            const stage = stageMap.get(node.component_id);
-            const isExecutable = node.availability_status === "executable";
-            const stageStatus = stage?.status;
-            const isMissingInput = stageStatus === "missing_input";
+      {/* Prominent Assistive Wearable Output Card */}
+      {assistive_response && (
+        <div
+          aria-label="Assistive wearable guidance output"
+          className={`rounded-xl border p-4 ${
+            plan.escalation_blocked_by_budget
+              ? "border-rose-500/40 bg-rose-950/20"
+              : plan.escalated_at_runtime
+                ? "border-amber-500/40 bg-amber-950/15"
+                : "border-cyan-500/40 bg-cyan-950/15"
+          }`}
+        >
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Volume2 className="h-4 w-4 text-cyan-300" aria-hidden="true" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+                Assistive Wearable Output
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${providerBadge.style}`}
+              >
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                {providerBadge.label}
+              </span>
+              {vlm_output && (
+                <span className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] text-slate-200">
+                  confidence: {Math.round(vlm_output.confidence * 100)}%
+                </span>
+              )}
+            </div>
+          </div>
 
-            return (
-              <React.Fragment key={node.component_id}>
-                <div
-                  className={`flex w-64 flex-col justify-between rounded-lg border p-3 ${
-                    isMissingInput
-                      ? "border-slate-600 bg-slate-900/80"
-                      : isExecutedStyle(isExecutable, stageStatus)
-                  }`}
+          <p className="text-sm font-medium leading-relaxed text-white">
+            {assistive_response}
+          </p>
+
+          {vlm_output?.reasoning_summary && (
+            <p className="mt-2 text-xs leading-relaxed text-slate-300">
+              <span className="font-semibold text-slate-200">Reasoning: </span>
+              {vlm_output.reasoning_summary}
+            </p>
+          )}
+
+          {vlm_output?.evidence_sources && vlm_output.evidence_sources.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-slate-400">Evidence sources:</span>
+              {vlm_output.evidence_sources.map((src) => (
+                <span
+                  key={src}
+                  className="rounded border border-slate-700 bg-slate-900/90 px-2 py-0.5 font-mono text-[10px] text-cyan-300"
                 >
+                  {src}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {safety_warnings.length > 0 && (
+            <div className="mt-3 space-y-1 rounded-lg border border-amber-500/30 bg-amber-950/30 p-2.5">
+              {safety_warnings.map((warn, i) => (
+                <div
+                  key={i}
+                  className="flex items-start gap-2 text-xs text-amber-200"
+                >
+                  <ShieldAlert
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
+                    aria-hidden="true"
+                  />
+                  <span>{warn}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Interactive Execution Pathway DAG with 4 Visual Node States */}
+      <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950/80 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-wider text-slate-400">
+          <span className="font-semibold">Execution DAG &amp; Runtime Escalation Trace</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1 text-emerald-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" /> Executed
+            </span>
+            <span className="inline-flex items-center gap-1 text-amber-300">
+              <span className="h-2 w-2 rounded-full bg-amber-400" /> Escalated at Runtime
+            </span>
+            <span className="inline-flex items-center gap-1 text-slate-400">
+              <span className="h-2 w-2 rounded-full border border-dashed border-slate-500" />{" "}
+              Skipped / Pruned
+            </span>
+            <span className="inline-flex items-center gap-1 text-rose-300">
+              <span className="h-2 w-2 rounded-full bg-rose-400" /> Missing Input / Blocked
+            </span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto pb-1">
+          <div className="flex min-w-max items-stretch gap-3">
+            {plan.nodes.map((node, idx) => {
+              const stage = stageMap.get(node.component_id);
+              const stageStatus = stage?.status;
+              const isEscalated =
+                Boolean(node.triggered_by_escalation) ||
+                stageStatus === "escalated_executed";
+              const isMissingInput = stageStatus === "missing_input";
+              const isBlocked = stageStatus === "blocked_by_budget";
+
+              const cardStyle = isBlocked || isMissingInput
+                ? "border-rose-500/50 bg-rose-950/20"
+                : isEscalated
+                  ? "border-amber-400/70 bg-amber-950/25 shadow-[0_0_15px_rgba(251,191,36,0.12)]"
+                  : "border-emerald-500/45 bg-emerald-950/20";
+
+              const badgeStyle = isBlocked
+                ? "bg-rose-500/20 text-rose-200"
+                : isMissingInput
+                  ? "bg-rose-500/15 text-rose-300"
+                  : isEscalated
+                    ? "bg-amber-500/25 text-amber-200 animate-pulse"
+                    : "bg-emerald-500/20 text-emerald-300";
+
+              const badgeText = isBlocked
+                ? "blocked_by_budget"
+                : isMissingInput
+                  ? "missing_input"
+                  : isEscalated
+                    ? "escalated at runtime"
+                    : "executed";
+
+              return (
+                <React.Fragment key={node.component_id}>
+                  <div
+                    className={`flex w-64 flex-col justify-between rounded-lg border p-3 ${cardStyle}`}
+                  >
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between gap-1">
+                        <span className="font-mono text-[10px] font-semibold uppercase text-slate-400">
+                          Stage {node.step_index} · {node.component_type}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${badgeStyle}`}
+                        >
+                          {badgeText}
+                        </span>
+                      </div>
+                      <h3 className="text-xs font-semibold text-white">
+                        {node.component_name}
+                      </h3>
+                      <p className="mt-1 text-[11px] text-slate-300">
+                        {node.role_in_plan}
+                      </p>
+                      {(node.escalation_reason || stage?.escalation_reason) && (
+                        <p className="mt-2 rounded border border-amber-500/30 bg-amber-950/40 px-2 py-1 text-[10px] text-amber-200">
+                          Trigger: {node.escalation_reason || stage?.escalation_reason}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="mt-3 border-t border-slate-800 pt-2">
+                      <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          Est: {node.expected_latency_ms} ms
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Cpu className="h-3 w-3" aria-hidden="true" />
+                          {node.expected_cost_units.toFixed(1)} u
+                        </span>
+                      </div>
+                      {stage && (
+                        <div className="mt-1.5 flex items-center gap-1 text-[10px] text-slate-300">
+                          {isBlocked ? (
+                            <Ban
+                              className="h-3 w-3 shrink-0 text-rose-400"
+                              aria-hidden="true"
+                            />
+                          ) : isMissingInput ? (
+                            <ImageOff
+                              className="h-3 w-3 shrink-0 text-rose-400"
+                              aria-hidden="true"
+                            />
+                          ) : isEscalated ? (
+                            <Zap
+                              className="h-3 w-3 shrink-0 text-amber-400"
+                              aria-hidden="true"
+                            />
+                          ) : stage.status === "executed" ? (
+                            <CheckCircle2
+                              className="h-3 w-3 shrink-0 text-emerald-400"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Info
+                              className="h-3 w-3 shrink-0 text-amber-400"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="truncate" title={stage.detail}>
+                            {stage.status === "executed" ||
+                            stage.status === "escalated_executed"
+                              ? `Actual: ${stage.measured_ms} ms`
+                              : stage.status === "missing_input"
+                                ? "Missing image input"
+                                : "Blocked by budget"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {idx < plan.nodes.length - 1 && (
+                    <div className="flex flex-col items-center justify-center px-1 text-slate-500">
+                      <ArrowRight className="h-5 w-5 text-cyan-400" aria-hidden="true" />
+                      <span className="mt-1 max-w-[90px] text-center font-mono text-[9px] text-slate-400">
+                        {plan.edges.find((e) => e.target === plan.nodes[idx + 1].component_id)
+                          ?.condition || "next"}
+                      </span>
+                    </div>
+                  )}
+                </React.Fragment>
+              );
+            })}
+
+            {/* Blocked Runtime Escalation Card (if budget blocked VLM) */}
+            {blockedStage && (
+              <>
+                <div className="flex flex-col items-center justify-center px-1 text-rose-400">
+                  <Ban className="h-4 w-4" aria-hidden="true" />
+                  <span className="mt-1 font-mono text-[9px]">blocked</span>
+                </div>
+                <div className="flex w-64 flex-col justify-between rounded-lg border border-rose-500/60 bg-rose-950/25 p-3">
                   <div>
                     <div className="mb-1.5 flex items-center justify-between gap-1">
-                      <span className="font-mono text-[10px] font-semibold uppercase text-slate-400">
-                        Stage {node.step_index} · {node.component_type}
+                      <span className="font-mono text-[10px] font-semibold uppercase text-rose-300">
+                        Escalation Gate · vlm
                       </span>
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                          isMissingInput
-                            ? "bg-slate-700 text-slate-300"
-                            : isExecutable
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : "bg-amber-500/20 text-amber-300"
-                        }`}
-                      >
-                        {isMissingInput
-                          ? "missing_input"
-                          : isExecutable
-                            ? "executable"
-                            : "configured (day 3)"}
+                      <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-rose-200">
+                        blocked by budget
                       </span>
                     </div>
                     <h3 className="text-xs font-semibold text-white">
-                      {node.component_name}
+                      {blockedStage.component_name}
                     </h3>
-                    <p className="mt-1 text-[11px] text-slate-300">
-                      {node.role_in_plan}
+                    <p className="mt-1 text-[11px] text-rose-200">
+                      {blockedStage.escalation_reason}
                     </p>
                   </div>
-
-                  <div className="mt-3 border-t border-slate-800 pt-2">
-                    <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3 w-3" aria-hidden="true" />
-                        Est: {node.expected_latency_ms} ms
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Cpu className="h-3 w-3" aria-hidden="true" />
-                        {node.expected_cost_units.toFixed(1)} u
-                      </span>
-                    </div>
-                    {stage && (
-                      <div className="mt-1.5 flex items-center gap-1 text-[10px] text-slate-300">
-                        {stage.status === "executed" ? (
-                          <CheckCircle2
-                            className="h-3 w-3 shrink-0 text-emerald-400"
-                            aria-hidden="true"
-                          />
-                        ) : stage.status === "missing_input" ? (
-                          <ImageOff
-                            className="h-3 w-3 shrink-0 text-slate-400"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Info
-                            className="h-3 w-3 shrink-0 text-amber-400"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="truncate" title={stage.detail}>
-                          {stage.status === "executed"
-                            ? `Actual: ${stage.measured_ms} ms`
-                            : stage.status === "missing_input"
-                              ? "No image provided"
-                              : "Planned (Day 3 VLM)"}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                  <p className="mt-2 border-t border-rose-500/30 pt-2 text-[10px] text-rose-300">
+                    {plan.budget_block_reason}
+                  </p>
                 </div>
-
-                {idx < plan.nodes.length - 1 && (
-                  <div className="flex flex-col items-center justify-center px-1 text-slate-500">
-                    <ArrowRight className="h-5 w-5 text-cyan-400" aria-hidden="true" />
-                    <span className="mt-1 max-w-[80px] text-center font-mono text-[9px] text-slate-400">
-                      {plan.edges.find((e) => e.target === plan.nodes[idx + 1].component_id)
-                        ?.condition || "next"}
-                    </span>
-                  </div>
-                )}
-              </React.Fragment>
-            );
-          })}
+              </>
+            )}
+          </div>
         </div>
+
+        {/* Skipped / Pruned Nodes Strip */}
+        {prunedIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-3">
+            <span className="text-[11px] font-medium text-slate-400">
+              Skipped / Pruned to Save Compute:
+            </span>
+            {prunedIds.map((id) => (
+              <div
+                key={id}
+                className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-slate-700 bg-slate-900/60 px-2.5 py-1 text-[11px] text-slate-400"
+              >
+                <span className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[9px] uppercase text-slate-500">
+                  pruned
+                </span>
+                <span>{COMPONENT_DISPLAY_NAMES[id] || id}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
+
+      {/* Adaptive vs. Fixed Baseline Comparison Bar */}
+      {baseline_comparison && (
+        <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Scale className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+                Adaptive Pipeline vs. Fixed All-Stage Baseline
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                Latency Saved: {baseline_comparison.latency_saved_vs_fixed_ms} ms (
+                {baseline_comparison.latency_savings_pct}%)
+              </span>
+              <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-cyan-300">
+                Cost Saved: {baseline_comparison.cost_units_saved.toFixed(1)} u (
+                {baseline_comparison.cost_savings_pct}%)
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="rounded-md border border-slate-800 bg-slate-900/60 p-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-300">
+                  Fixed All-Stage Baseline ({baseline_comparison.fixed_pipeline_stages.length} stages)
+                </span>
+                <span className="font-mono text-slate-400">
+                  {baseline_comparison.fixed_pipeline_latency_ms} ms ·{" "}
+                  {baseline_comparison.fixed_pipeline_cost_units.toFixed(1)} u
+                </span>
+              </div>
+              <div className="mt-2 h-2 w-full rounded-full bg-slate-700" />
+              <p className="mt-2 font-mono text-[10px] text-slate-500">
+                Runs all: {baseline_comparison.fixed_pipeline_stages.join(" → ")}
+              </p>
+            </div>
+
+            <div className="rounded-md border border-cyan-500/30 bg-cyan-950/15 p-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-cyan-200">
+                  A11yRoute Adaptive ({baseline_comparison.adaptive_executed_stages.length} executed,{" "}
+                  {baseline_comparison.adaptive_skipped_stages.length} skipped)
+                </span>
+                <span className="font-mono text-cyan-300">
+                  {baseline_comparison.adaptive_actual_latency_ms.toFixed(1)} ms actual ·{" "}
+                  {baseline_comparison.adaptive_cost_units.toFixed(1)} u
+                </span>
+              </div>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(
+                        6,
+                        Math.round(
+                          (baseline_comparison.adaptive_cost_units /
+                            baseline_comparison.fixed_pipeline_cost_units) *
+                            100
+                        )
+                      )
+                    )}%`,
+                  }}
+                />
+              </div>
+              <p className="mt-2 font-mono text-[10px] text-slate-400">
+                {baseline_comparison.unnecessary_stages_avoided.length > 0
+                  ? `Avoided: ${baseline_comparison.unnecessary_stages_avoided.join(", ")}`
+                  : "All stages required by complexity/escalation"}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Real Vision & OCR Inference Outputs */}
       {(vision_output || ocr_output || missingInputStages.length > 0) && (
-        <div className="mb-5 space-y-3">
+        <div className="space-y-3">
           {missingInputStages.length > 0 && (
             <div className="flex items-start gap-2.5 rounded-lg border border-slate-700 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300">
               <ImageOff className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
@@ -362,8 +693,9 @@ export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
       {/* Decision Rationale & Verification */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Routing Decision Rationale
+          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+            <Layers className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+            Routing &amp; Escalation Rationale
           </h3>
           <ul className="space-y-1.5 text-xs text-slate-300">
             {plan.decision_rationale.map((line, i) => (
@@ -373,24 +705,12 @@ export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
               </li>
             ))}
           </ul>
-          {plan.skipped_components.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-2 text-[11px]">
-              <span className="text-slate-400">Skipped to save compute:</span>
-              {plan.skipped_components.map((id) => (
-                <span
-                  key={id}
-                  className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-slate-400 line-through"
-                >
-                  {id}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
 
         <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
           <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <AlertTriangle className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
               Deterministic Plan Verification
             </h3>
             <span
@@ -423,10 +743,3 @@ export const ExecutionGraphPanel: React.FC<ExecutionGraphPanelProps> = ({
     </section>
   );
 };
-
-function isExecutedStyle(isExecutable: boolean, stageStatus?: string): string {
-  if (stageStatus === "executed" || isExecutable) {
-    return "border-emerald-500/40 bg-emerald-950/20";
-  }
-  return "border-cyan-500/40 bg-slate-900/90";
-}

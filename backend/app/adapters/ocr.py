@@ -82,3 +82,4 @@ class OcrReaderAdapter:
             model_load_ms=load_ms,
             engine="rapidocr_onnxruntime",
         )
+

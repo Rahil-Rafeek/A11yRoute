@@ -10,8 +10,8 @@ def test_registry_distinguishes_executable_and_configured_components() -> None:
     assert len(all_models) >= 5
 
     counts = registry.counts_by_status()
-    assert counts[AvailabilityStatus.EXECUTABLE.value] == 4
-    assert counts[AvailabilityStatus.CONFIGURED.value] == 1
+    assert counts[AvailabilityStatus.EXECUTABLE.value] == 5
+    assert counts[AvailabilityStatus.CONFIGURED.value] == 0
 
     yolo = registry.get("yolov8n_detector")
     assert yolo is not None
@@ -25,7 +25,8 @@ def test_registry_distinguishes_executable_and_configured_components() -> None:
 
     vlm = registry.get("vlm_contextual_reasoner")
     assert vlm is not None
-    assert vlm.availability_status == AvailabilityStatus.CONFIGURED
+    assert vlm.availability_status == AvailabilityStatus.EXECUTABLE
+    assert "contextual_reasoning" in vlm.capabilities
 
     triage = registry.get("fast_heuristic_triage")
     assert triage is not None

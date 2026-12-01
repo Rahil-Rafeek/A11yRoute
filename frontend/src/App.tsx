@@ -99,7 +99,7 @@ export function App() {
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Adaptive AI Inference Orchestrator for Assistive Technology · Day 2 Vision, OCR &amp; SQLite
+                Adaptive AI Inference Orchestrator for Assistive Technology · Day 3 Closed-Loop VLM Escalation
               </p>
             </div>
           </div>

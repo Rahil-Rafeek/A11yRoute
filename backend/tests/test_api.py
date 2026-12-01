@@ -15,8 +15,8 @@ def test_health_and_registry_endpoints(tmp_path: Path) -> None:
         health_data = health_resp.json()
         assert health_data["status"] == "healthy"
         assert health_data["app_name"] == "A11yRoute"
-        assert health_data["executable_components"] == 4
-        assert health_data["configured_components"] == 1
+        assert health_data["executable_components"] == 5
+        assert health_data["configured_components"] == 0
 
         models_resp = client.get("/api/v1/models")
         assert models_resp.status_code == 200

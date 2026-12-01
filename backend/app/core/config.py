@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     app_name: str = Field(default="A11yRoute", description="Application name")
     app_env: str = Field(default="development", description="Runtime environment")
-    app_version: str = Field(default="0.2.0", description="Semantic version")
+    app_version: str = Field(default="0.3.0", description="Semantic version")
     api_prefix: str = Field(default="/api/v1", description="API route prefix")
     log_level: str = Field(default="INFO", description="Logging level")
 
@@ -47,6 +47,23 @@ class Settings(BaseSettings):
     )
     max_upload_bytes: int = Field(
         default=10 * 1024 * 1024, ge=1024, description="Maximum uploaded image size in bytes"
+    )
+
+    # Day 3: Optional Free-Tier VLM API Configuration
+    gemini_api_key: Optional[str] = Field(
+        default=None, description="Optional Google Gemini API key for VLM escalation"
+    )
+    gemini_model: str = Field(
+        default="gemini-2.5-flash", description="Gemini model identifier"
+    )
+    openrouter_api_key: Optional[str] = Field(
+        default=None, description="Optional OpenRouter API key for VLM fallback"
+    )
+    openrouter_model: str = Field(
+        default="google/gemini-2.5-flash", description="OpenRouter VLM model identifier"
+    )
+    vlm_timeout_seconds: float = Field(
+        default=15.0, ge=2.0, le=60.0, description="Timeout for external VLM API calls"
     )
 
     model_config = SettingsConfigDict(
