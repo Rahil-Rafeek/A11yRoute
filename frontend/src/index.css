@@ -4,37 +4,50 @@
 
 @layer base {
   body {
-    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background-color: #060911;
-    color: #f1f5f9;
+    font-family: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #F6F5F0;
+    color: #141413;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  code, pre, .font-mono {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
   }
 
   *:focus-visible {
-    outline: 2px solid #22d3ee;
+    outline: 2px solid #E84A27;
     outline-offset: 2px;
   }
 }
 
-/* Studio Glassmorphic & Neural Ambient Utilities */
-.studio-bg {
-  background-color: #060911;
-  background-image:
-    radial-gradient(ellipse 65% 45% at 15% -10%, rgba(6, 182, 212, 0.14), transparent 60%),
-    radial-gradient(ellipse 55% 40% at 85% 0%, rgba(16, 185, 129, 0.10), transparent 55%),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.2), #060911);
+/* Swiss Precision Studio Surfaces */
+.swiss-canvas {
+  background-color: #F6F5F0;
+  background-image: radial-gradient(#D6D3CB 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
-.studio-card {
-  background: linear-gradient(145deg, rgba(15, 23, 42, 0.72), rgba(9, 14, 27, 0.88));
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+.ceramic-panel {
+  background-color: #FFFFFF;
+  border: 1px solid #E2DFD7;
+  box-shadow:
+    0 1px 3px rgba(20, 20, 19, 0.04),
+    0 8px 24px rgba(20, 20, 19, 0.03);
+}
+
+.recessed-well {
+  background-color: #EFECE6;
+  border: 1px solid #DCD8CE;
 }
 
 /* Keyframe Animations */
 @keyframes fadeSlideUp {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -44,7 +57,7 @@
 
 @keyframes flowDash {
   to {
-    stroke-dashoffset: -24;
+    stroke-dashoffset: -20;
   }
 }
 
@@ -57,9 +70,9 @@
   }
 }
 
-@keyframes voiceWave {
+@keyframes voiceEq {
   0%, 100% {
-    transform: scaleY(0.35);
+    transform: scaleY(0.3);
   }
   50% {
     transform: scaleY(1);
@@ -67,28 +80,28 @@
 }
 
 .animate-fade-slide-up {
-  animation: fadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-flow-dash {
-  stroke-dasharray: 5 5;
-  animation: flowDash 1.1s linear infinite;
+  stroke-dasharray: 4 4;
+  animation: flowDash 1s linear infinite;
 }
 
 .animate-shimmer {
   background: linear-gradient(
     90deg,
-    rgba(30, 41, 59, 0.4) 25%,
-    rgba(56, 189, 248, 0.14) 50%,
-    rgba(30, 41, 59, 0.4) 75%
+    #EFECE6 25%,
+    #FFFFFF 50%,
+    #EFECE6 75%
   );
   background-size: 200% 100%;
-  animation: shimmerSlide 1.5s ease-in-out infinite;
+  animation: shimmerSlide 1.4s ease-in-out infinite;
 }
 
 .animate-voice-bar {
   transform-origin: bottom;
-  animation: voiceWave 0.75s ease-in-out infinite;
+  animation: voiceEq 0.7s ease-in-out infinite;
 }
 
 /* Optional High-Contrast / Large-Text Accessibility Mode */
@@ -97,10 +110,10 @@ html.a11y-high-contrast {
 }
 
 html.a11y-high-contrast body,
-.a11y-high-contrast .studio-bg {
+.a11y-high-contrast .swiss-canvas {
   background-color: #000000 !important;
   background-image: none !important;
-  color: #ffffff !important;
+  color: #FFFFFF !important;
 }
 
 .a11y-high-contrast header,
@@ -108,19 +121,37 @@ html.a11y-high-contrast body,
 .a11y-high-contrast article,
 .a11y-high-contrast pre,
 .a11y-high-contrast table,
-.a11y-high-contrast .studio-card {
-  background: #09090b !important;
-  background-color: #09090b !important;
-  border-color: #fde047 !important;
+.a11y-high-contrast .ceramic-panel,
+.a11y-high-contrast .recessed-well {
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+  border-color: #FACC15 !important;
+  box-shadow: none !important;
 }
 
-.a11y-high-contrast .text-slate-400,
-.a11y-high-contrast .text-slate-500,
-.a11y-high-contrast .text-slate-300 {
-  color: #f8fafc !important;
+.a11y-high-contrast span,
+.a11y-high-contrast p,
+.a11y-high-contrast div,
+.a11y-high-contrast th,
+.a11y-high-contrast td,
+.a11y-high-contrast label {
+  color: inherit;
+}
+
+.a11y-high-contrast .text-\[\#575550\],
+.a11y-high-contrast .text-\[\#8A867E\],
+.a11y-high-contrast .text-\[\#141413\] {
+  color: #FFFFFF !important;
+}
+
+.a11y-high-contrast button[aria-selected="true"],
+.a11y-high-contrast button[aria-checked="true"] {
+  background-color: #FACC15 !important;
+  color: #000000 !important;
+  border-color: #FACC15 !important;
 }
 
 .a11y-high-contrast *:focus-visible {
-  outline: 3px solid #fde047 !important;
+  outline: 3px solid #FACC15 !important;
   outline-offset: 3px;
 }

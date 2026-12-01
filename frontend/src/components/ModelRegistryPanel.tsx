@@ -12,25 +12,29 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
   return (
     <section
       aria-labelledby="registry-heading"
-      className="studio-card animate-fade-slide-up space-y-5 rounded-2xl border border-slate-800/90 p-6 shadow-2xl"
+      className="ceramic-panel animate-fade-slide-up space-y-5 rounded-2xl p-6"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DFD7] pb-4">
+        <div className="flex items-center gap-3">
+          <div className="recessed-well flex h-9 w-9 items-center justify-center rounded-lg text-[#141413]">
             <Boxes className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
-            <h2 id="registry-heading" className="text-base font-semibold text-white">
-              Registered Execution Engines &amp; Capabilities
+            <h2
+              id="registry-heading"
+              className="font-display text-base font-bold tracking-tight text-[#141413]"
+            >
+              Model Registry &amp; Execution Capabilities
             </h2>
-            <p className="text-xs text-slate-400">
-              Production inference adapters and deterministic orchestration modules
-              available to the adaptive planner.
+            <p className="text-xs text-[#575550]">
+              Hardware-profiled inference engines and deterministic verification modules
+              registered with the adaptive planner.
             </p>
           </div>
         </div>
-        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs text-emerald-300">
-          {models.length} engines online
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-[#BBF7D0] bg-[#DCFCE7] px-3 py-1 font-mono text-xs font-semibold text-[#15803D]">
+          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+          {models.length} ENGINES READY
         </span>
       </div>
 
@@ -38,23 +42,25 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
         {models.map((m) => (
           <article
             key={m.id}
-            className="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-950/75 p-4 transition hover:-translate-y-0.5 hover:border-cyan-500/40"
+            className="flex flex-col justify-between rounded-xl border border-[#E2DFD7] bg-[#FFFFFF] p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-[#141413]/40"
           >
             <div>
               <div className="mb-2.5 flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">{m.name}</h3>
-                  <p className="font-mono text-[11px] text-cyan-300/90">
+                  <h3 className="font-display text-sm font-bold text-[#141413]">
+                    {m.name}
+                  </h3>
+                  <p className="font-mono text-[11px] text-[#575550]">
                     {m.id} · {m.component_type}
                   </p>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-300">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#BBF7D0] bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#15803D]">
                   <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                   {m.availability_status}
                 </span>
               </div>
 
-              <p className="mb-3 text-xs leading-relaxed text-slate-400">
+              <p className="mb-3 text-xs leading-relaxed text-[#575550]">
                 {m.documentation_note}
               </p>
 
@@ -63,7 +69,7 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
                   {m.capabilities.map((cap) => (
                     <span
                       key={cap}
-                      className="rounded-md border border-slate-800 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-slate-200"
+                      className="recessed-well rounded-md px-2 py-0.5 font-mono text-[10px] text-[#141413]"
                     >
                       {cap}
                     </span>
@@ -73,7 +79,7 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
                   {m.supported_categories.map((cat) => (
                     <span
                       key={cat}
-                      className="rounded border border-cyan-500/20 bg-cyan-950/25 px-1.5 py-0.5 font-mono text-[9px] text-cyan-300"
+                      className="rounded border border-[#BFDBFE] bg-[#DBEAFE] px-1.5 py-0.5 font-mono text-[9px] font-medium text-[#1D4ED8]"
                     >
                       {cat}
                     </span>
@@ -82,18 +88,18 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
               </div>
             </div>
 
-            <div className="mt-2 space-y-1.5 border-t border-slate-800 pt-2.5 font-mono text-[11px] text-slate-400">
+            <div className="mt-2 space-y-1.5 border-t border-[#E2DFD7] pt-2.5 font-mono text-[11px] text-[#575550]">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3 text-cyan-400" aria-hidden="true" />
-                  Ref Latency: {m.expected_latency_ms} ms
+                  <Clock className="h-3 w-3 text-[#8A867E]" aria-hidden="true" />
+                  Ref Latency: <strong className="text-[#141413]">{m.expected_latency_ms} ms</strong>
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Cpu className="h-3 w-3 text-emerald-400" aria-hidden="true" />
-                  Weight: {m.expected_cost_units.toFixed(1)} u
+                  <Cpu className="h-3 w-3 text-[#8A867E]" aria-hidden="true" />
+                  Weight: <strong className="text-[#141413]">{m.expected_cost_units.toFixed(1)} u</strong>
                 </span>
               </div>
-              <div className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+              <div className="inline-flex items-center gap-1 text-[10px] text-[#8A867E]">
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
                 {m.execution_method}
               </div>
