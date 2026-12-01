@@ -1,0 +1,97 @@
+"""Tests verifying genuinely different routing decisions across inputs and budgets."""
+
+from app.budget.manager import BudgetManager
+from app.profiler.complexity import TaskProfiler
+from app.registry.models import ModelRegistry
+from app.risk.assessment import RiskAssessor
+from app.routing.planner import AdaptiveRoutingPlanner
+from app.schemas.task import (
+    BudgetStatus,
+    BudgetTier,
+    EnvironmentType,
+    Modality,
+    TaskRequest,
+)
+
+
+def _route(req: TaskRequest):
+    registry = ModelRegistry()
+    profiler = TaskProfiler()
+    risk_assessor = RiskAssessor()
+    budget_mgr = BudgetManager()
+    planner = AdaptiveRoutingPlanner(registry)
+
+    profile = profiler.profile(req)
+    risk = risk_assessor.assess(req, profile)
+    budget = budget_mgr.resolve(req)
+    return planner.plan(profile, risk, budget)
+
+
+def test_different_inputs_produce_different_pathways() -> None:
+    nav_plan = _route(
+        TaskRequest(
+            task_description="Detect chairs or obstacles ahead",
+            modality=Modality.IMAGE,
+            environment=EnvironmentType.INDOOR,
+        )
+    )
+    ocr_plan = _route(
+        TaskRequest(
+            task_description="Read the menu text on this page",
+            modality=Modality.IMAGE,
+            environment=EnvironmentType.DOCUMENT,
+        )
+    )
+    multimodal_plan = _route(
+        TaskRequest(
+            task_description="Find the medicine bottle on the shelf, read the label, and explain which one matches my prescription",
+            modality=Modality.IMAGE_TEXT,
+            environment=EnvironmentType.INDOOR,
+            safety_critical=True,
+            budget_tier=BudgetTier.HIGH,
+        )
+    )
+
+    assert nav_plan.pathway_id == "fast_object_detection"
+    assert ocr_plan.pathway_id == "targeted_ocr_pipeline"
+    assert multimodal_plan.pathway_id == "full_multimodal_safety_cascade"
+
+    assert nav_plan.estimated_total_cost_units < ocr_plan.estimated_total_cost_units < multimodal_plan.estimated_total_cost_units
+    assert nav_plan.estimated_cost_savings_pct > 50.0
+
+
+def test_safety_critical_document_reading_keeps_targeted_ocr_within_balanced_budget() -> None:
+    med_plan = _route(
+        TaskRequest(
+            task_description="Read the medicine bottle dosage instructions and expiry date",
+            modality=Modality.IMAGE,
+            environment=EnvironmentType.DOCUMENT,
+            safety_critical=True,
+            budget_tier=BudgetTier.BALANCED,
+        )
+    )
+    node_ids = [n.component_id for n in med_plan.nodes]
+    assert med_plan.pathway_id == "targeted_ocr_pipeline"
+    assert med_plan.budget_status == BudgetStatus.WITHIN_BUDGET
+    assert "paddleocr_reader" in node_ids
+    assert "safety_policy_verifier" in node_ids
+    assert "vlm_contextual_reasoner" not in node_ids
+
+
+def test_tight_budget_triggers_constrained_fallback() -> None:
+    constrained_plan = _route(
+        TaskRequest(
+            task_description="Explain if the street crosswalk is safe with approaching cars",
+            modality=Modality.IMAGE,
+            environment=EnvironmentType.STREET_CROSSING,
+            safety_critical=True,
+            budget_tier=BudgetTier.LOW,
+        )
+    )
+
+    node_ids = [n.component_id for n in constrained_plan.nodes]
+    assert "vlm_contextual_reasoner" not in node_ids
+    assert "vlm_contextual_reasoner" in constrained_plan.skipped_components
+    assert constrained_plan.budget_status == BudgetStatus.CONSTRAINED_FALLBACK
+    assert constrained_plan.pathway_id == "budget_constrained_lightweight"
+
