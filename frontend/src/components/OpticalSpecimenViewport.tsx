@@ -12,6 +12,7 @@ interface OpticalSpecimenViewportProps {
   previewUrl: string | null;
   imageFile: File | null;
   imageError: string | null;
+  backendError?: string | null;
   plateMode: PlateMode;
   isPaused: boolean;
   webcamPhase: WebcamLoopPhase;
@@ -42,6 +43,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
   previewUrl,
   imageFile,
   imageError,
+  backendError,
   plateMode,
   isPaused,
   webcamPhase,
@@ -676,9 +678,18 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
       {imageError && (
         <p
           role="alert"
-          className="mt-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 font-mono text-xs text-rose-300"
+          className="mt-2 break-words rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 font-mono text-xs text-rose-300"
         >
           {imageError}
+        </p>
+      )}
+
+      {backendError && (
+        <p
+          role="alert"
+          className="mt-2 break-words rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 font-mono text-xs text-rose-300"
+        >
+          Backend error: {backendError}
         </p>
       )}
     </div>

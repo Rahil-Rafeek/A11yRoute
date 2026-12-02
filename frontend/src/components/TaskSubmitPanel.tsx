@@ -31,7 +31,7 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
       mimeType: "image/jpeg",
     },
     payload: {
-      task_description: "Detect any bus, vehicle, or pedestrian obstacle ahead",
+      task_description: "Check crosswalk ahead for vehicles and traffic signs",
       modality: "image",
       environment: "outdoor",
       safety_critical: false,
@@ -52,7 +52,7 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
       mimeType: "image/png",
     },
     payload: {
-      task_description: "Read the medicine bottle dosage instructions and expiry date",
+      task_description: "Read medicine name and dosage instructions carefully",
       modality: "image",
       environment: "document",
       safety_critical: true,
@@ -73,7 +73,7 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
       mimeType: "image/png",
     },
     payload: {
-      task_description: "Detect any obstacle or curb ahead under low battery",
+      task_description: "Urgent obstacle check under low battery",
       modality: "image",
       environment: "indoor",
       safety_critical: false,
@@ -94,7 +94,7 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
       mimeType: "image/jpeg",
     },
     payload: {
-      task_description: "Find the person near the exit door ahead and read the emergency sign",
+      task_description: "Locate and read emergency exit sign direction",
       modality: "image",
       environment: "indoor",
       safety_critical: false,
@@ -116,7 +116,7 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
     },
     payload: {
       task_description:
-        "Explain if this crowded rainy crosswalk is safe and read any crossing signs",
+        "Describe crowded unclear intersection hazards and read any crossing signs",
       modality: "video_frame",
       environment: "street_crossing",
       safety_critical: true,
@@ -198,9 +198,8 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
               <button
                 key={scn.id}
                 type="button"
-                disabled={isSubmitting}
-                onClick={() => onRunScenario(scn)}
-                className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left transition-all duration-150 hover:border-white/25 active:scale-[0.98] disabled:opacity-60 ${
+                onClick={() => void onRunScenario(scn)}
+                className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2 text-left transition-all duration-150 hover:border-white/25 active:scale-[0.98] ${
                   isSelected
                     ? "border-emerald-500/50 bg-emerald-500/10"
                     : "border-white/[0.08] bg-[#08090D]"

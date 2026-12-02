@@ -11,16 +11,19 @@ const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") || "http://127.0.0.1:8000";
 
 async function parseErrorResponse(response: Response): Promise<never> {
-  let message = `Request failed (${response.status})`;
+  let message = `HTTP ${response.status} (${response.statusText || "Request failed"})`;
   try {
     const errBody = await response.json();
     if (errBody?.message) {
-      message = errBody.message;
+      message = `HTTP ${response.status}: ${errBody.message}${
+        errBody?.details ? ` — ${JSON.stringify(errBody.details)}` : ""
+      }`;
     } else if (errBody?.detail) {
-      message =
+      message = `HTTP ${response.status}: ${
         typeof errBody.detail === "string"
           ? errBody.detail
-          : JSON.stringify(errBody.detail);
+          : JSON.stringify(errBody.detail)
+      }`;
     }
   } catch {
     // Ignore JSON parse errors on error payloads

@@ -192,24 +192,70 @@ export function App() {
     [previewUrl]
   );
 
+  const convertBlobToJpegFile = useCallback(
+    async (blob: Blob, filename: string): Promise<File> => {
+      const tempUrl = URL.createObjectURL(blob);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error(`Failed to decode scenario image ${filename}`));
+          el.src = tempUrl;
+        });
+
+        const canvas = document.createElement("canvas");
+        canvas.width = 640;
+        canvas.height = 480;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          throw new Error("Canvas 2D context unavailable for scenario JPEG export.");
+        }
+        ctx.drawImage(img, 0, 0, 640, 480);
+
+        const jpegBlob = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob(
+            (out) =>
+              out
+                ? resolve(out)
+                : reject(new Error("Canvas failed to export JPEG payload.")),
+            "image/jpeg",
+            0.9
+          );
+        });
+
+        const jpegName = filename.replace(/\.[^.]+$/, "") + ".jpg";
+        return new File([jpegBlob], jpegName, { type: "image/jpeg" });
+      } finally {
+        URL.revokeObjectURL(tempUrl);
+      }
+    },
+    []
+  );
+
   const fetchSampleFile = useCallback(
     async (sample: SampleImageSpec): Promise<File | null> => {
       try {
         setImageError(null);
-        const resp = await fetch(sample.url);
-        if (!resp.ok) throw new Error(`Sample fetch failed (${resp.status})`);
+        const resp = await fetch(sample.url, { cache: "no-store" });
+        if (!resp.ok) {
+          throw new Error(`Sample asset '${sample.url}' returned HTTP ${resp.status}`);
+        }
         const blob = await resp.blob();
-        const file = new File([blob], sample.filename, { type: sample.mimeType });
-        handleSelectImage(file);
-        return file;
+        if (!blob || blob.size === 0) {
+          throw new Error(`Sample asset '${sample.url}' is empty.`);
+        }
+        const jpegFile = await convertBlobToJpegFile(blob, sample.filename);
+        handleSelectImage(jpegFile);
+        return jpegFile;
       } catch (err) {
-        setImageError(
-          err instanceof Error ? err.message : "Failed to load sample image."
-        );
+        const msg =
+          err instanceof Error ? err.message : "Failed to prepare scenario image.";
+        setImageError(msg);
+        setError(msg);
         return null;
       }
     },
-    [handleSelectImage]
+    [convertBlobToJpegFile, handleSelectImage]
   );
 
   useEffect(() => {
@@ -381,14 +427,25 @@ export function App() {
 
   const handleRunScenario = useCallback(
     async (scenario: JudgeTestScenario) => {
-      // Switch to static image mode and halt any live webcam loop before running scenario
+      // Cancel any in-flight webcam/previous requests immediately on scenario click
+      const clickToken = ++activeRequestTokenRef.current;
       setActiveScenarioId(scenario.id);
       setWebcamPaused(true);
       setPlateMode("static");
       setWebcamPhase("idle");
+      setError(null);
+      setImageError(null);
+      setIsSubmitting(true);
 
-      const nextPayload: TaskRequestPayload = {
-        ...scenario.payload,
+      // Build explicit immutable payload & image file directly from scenario spec (zero stale React state)
+      const explicitPayload: TaskRequestPayload = {
+        task_description: scenario.payload.task_description,
+        modality: scenario.payload.modality,
+        environment: scenario.payload.environment,
+        safety_critical: scenario.payload.safety_critical,
+        budget_tier: scenario.payload.budget_tier,
+        max_latency_ms: scenario.payload.max_latency_ms,
+        max_cost_units: scenario.payload.max_cost_units,
         source: "static",
         image_metadata: {
           low_light: Boolean(scenario.payload.image_metadata?.low_light),
@@ -396,10 +453,15 @@ export function App() {
           high_clutter: Boolean(scenario.payload.image_metadata?.high_clutter),
         },
       };
-      setTaskPayload(nextPayload);
+      setTaskPayload(explicitPayload);
 
-      const loadedFile = await fetchSampleFile(scenario.sampleImage);
-      await executeRouteRequest(nextPayload, loadedFile);
+      const explicitFile = await fetchSampleFile(scenario.sampleImage);
+      if (clickToken !== activeRequestTokenRef.current) return;
+      if (!explicitFile) {
+        setIsSubmitting(false);
+        return;
+      }
+      await executeRouteRequest(explicitPayload, explicitFile);
     },
     [fetchSampleFile, executeRouteRequest]
   );
@@ -626,6 +688,7 @@ export function App() {
                     previewUrl={previewUrl}
                     imageFile={imageFile}
                     imageError={imageError}
+                    backendError={error}
                     plateMode={plateMode}
                     isPaused={webcamPaused}
                     webcamPhase={webcamPhase}
