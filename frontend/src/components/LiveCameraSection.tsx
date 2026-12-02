@@ -286,9 +286,11 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   }, []);
 
   const buildActivePayload = useCallback(
-    (source: "webcam" | "static"): TaskRequestPayload => {
+    (source: "webcam" | "static", forceHighBudget = false): TaskRequestPayload => {
       const preset =
-        BUDGET_PRESETS.find((b) => b.tier === budgetTierRef.current) ||
+        (forceHighBudget
+          ? BUDGET_PRESETS.find((b) => b.tier === "high")
+          : BUDGET_PRESETS.find((b) => b.tier === budgetTierRef.current)) ||
         BUDGET_PRESETS[1];
       const trimmed = customQueryRef.current.trim();
       return {
@@ -333,9 +335,16 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
           return { hadDetection: false };
         }
 
-        const detectedObjects = result.vision_output?.object_count ?? 0;
+        const verifiedObjects = (result.vision_output?.detections || []).filter(
+          (d) => d.verified_local !== false
+        ).length;
         const detectedLines = result.ocr_output?.line_count ?? 0;
-        const hasRealDetection = detectedObjects > 0 || detectedLines > 0;
+        const hasRemoteVlm = Boolean(
+          result.vlm_output &&
+            result.vlm_output.provider_mode !== "local_evidence_synthesizer"
+        );
+        const hasRealDetection =
+          verifiedObjects > 0 || detectedLines > 0 || hasRemoteVlm;
 
         const cleanGuidance = sanitizeForSpeech(formatHumanSpokenGuidance(result));
         const now = Date.now();
@@ -521,7 +530,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     try {
       setIsSubmitting(true);
       const result = await api.routeTaskWithImage(
-        buildActivePayload("static"),
+        buildActivePayload("static", true),
         file
       );
       if (reqTokenRef.current !== reqToken) return;
@@ -569,13 +578,20 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     ? formatHumanSpokenGuidance(cameraResult)
     : null;
 
-  const detectedObjCount = cameraResult?.vision_output?.object_count ?? 0;
+  const detectedObjCount = (cameraResult?.vision_output?.detections || []).filter(
+    (d) => d.verified_local !== false
+  ).length;
   const detectedOcrCount = cameraResult?.ocr_output?.line_count ?? 0;
+  const hasRemoteVlmFinding = Boolean(
+    cameraResult?.vlm_output &&
+      cameraResult.vlm_output.provider_mode !== "local_evidence_synthesizer"
+  );
   const riskLevel = cameraResult?.risk.risk_level ?? "low";
   const showHazardCard = Boolean(
     cameraResult &&
       (detectedObjCount > 0 ||
         detectedOcrCount > 0 ||
+        hasRemoteVlmFinding ||
         riskLevel === "moderate" ||
         riskLevel === "high" ||
         riskLevel === "critical")
@@ -584,6 +600,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     cameraResult &&
       detectedObjCount === 0 &&
       detectedOcrCount === 0 &&
+      !hasRemoteVlmFinding &&
       riskLevel === "low"
   );
 
@@ -631,7 +648,9 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         cameraResult?.image_filename === uploadedFile?.name));
 
   const yoloBoxes = overlayMatchesActive
-    ? cameraResult?.vision_output?.detections || []
+    ? (cameraResult?.vision_output?.detections || []).filter(
+        (d) => d.verified_local !== false
+      )
     : [];
   const ocrBoxes = overlayMatchesActive
     ? cameraResult?.ocr_output?.lines || []

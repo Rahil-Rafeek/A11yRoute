@@ -120,11 +120,17 @@ export interface DetectedObject {
   label: string;
   confidence: number;
   bbox: number[];
+  verified_local?: boolean;
+  uncertain?: boolean;
+  needs_vlm_escalation?: boolean;
 }
 
 export interface VisionOutput {
   detections: DetectedObject[];
   object_count: number;
+  verified_count?: number;
+  uncertain_count?: number;
+  needs_vlm_escalation?: boolean;
   inference_ms: number;
   model_load_ms?: number | null;
   device: string;
@@ -152,6 +158,7 @@ export interface VlmOutput {
   assistive_response: string;
   reasoning_summary: string;
   confidence: number;
+  primary_objects?: string[];
   safety_warnings: string[];
   evidence_sources: string[];
   provider_mode: string;

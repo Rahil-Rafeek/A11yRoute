@@ -34,7 +34,7 @@ from app.schemas.task import (
     VlmOutput,
 )
 
-VISION_CONFIDENCE_THRESHOLD = 0.55
+VISION_CONFIDENCE_THRESHOLD = 0.68
 OCR_CONFIDENCE_THRESHOLD = 0.78
 HIGH_RISK_ESCALATION_THRESHOLD = 0.70
 
@@ -123,7 +123,7 @@ class ExecutionEngine:
                 ocr_output=ocr_output,
             )
             if escalation_reasons:
-                vlm_stage_res, vlm_out, updated_plan, block_warnings = (
+                vlm_stage_res, extra_ocr_stage, updated_ocr_out, vlm_out, updated_plan, block_warnings = (
                     self._handle_runtime_escalation(
                         plan=updated_plan,
                         executed_results=results,
@@ -141,9 +141,43 @@ class ExecutionEngine:
                         trigger_codes=trigger_codes,
                     )
                 )
+                if extra_ocr_stage is not None:
+                    results.append(extra_ocr_stage)
+                if updated_ocr_out is not None:
+                    ocr_output = updated_ocr_out
                 results.append(vlm_stage_res)
                 if vlm_out is not None:
                     vlm_output = vlm_out
+                    # Upgrade unverified local candidates when remote VLM identifies the true primary object(s)
+                    if (
+                        vision_output is not None
+                        and vlm_output.provider_mode != "local_evidence_synthesizer"
+                        and vision_output.verified_count == 0
+                        and vlm_output.primary_objects
+                        and vision_output.detections
+                    ):
+                        primary_label = vlm_output.primary_objects[0]
+                        upgraded = [
+                            det.model_copy(
+                                update={
+                                    "label": primary_label,
+                                    "confidence": round(max(det.confidence, vlm_output.confidence), 4),
+                                    "verified_local": True,
+                                    "uncertain": False,
+                                    "needs_vlm_escalation": False,
+                                }
+                            )
+                            for det in vision_output.detections[:1]
+                        ]
+                        vision_output = vision_output.model_copy(
+                            update={
+                                "detections": upgraded,
+                                "object_count": len(upgraded),
+                                "verified_count": len(upgraded),
+                                "uncertain_count": 0,
+                                "needs_vlm_escalation": False,
+                            }
+                        )
                 extra_warnings.extend(block_warnings)
 
         # Final stage: safety_policy_verifier (runs after perception & any escalation)
@@ -397,18 +431,23 @@ class ExecutionEngine:
         codes: List[str] = []
 
         is_webcam = request.source == "webcam"
-        has_webcam_objects = (
-            vision_output is not None
-            and vision_output.object_count > 0
-            and max(d.confidence for d in vision_output.detections) >= VISION_CONFIDENCE_THRESHOLD
+        verified_detections = (
+            [
+                d
+                for d in vision_output.detections
+                if getattr(d, "verified_local", d.confidence >= VISION_CONFIDENCE_THRESHOLD)
+            ]
+            if vision_output is not None
+            else []
         )
+        has_webcam_objects = len(verified_detections) > 0
         has_webcam_text = (
             ocr_output is not None
             and ocr_output.line_count > 0
             and (ocr_output.avg_confidence or 0.0) >= 0.72
         )
 
-        # Rule A: low_vision_confidence
+        # Rule A: low_vision_confidence (strict >= 0.68 confidence gate)
         wants_vision = (
             "object_detection" in profile.required_capabilities
             or profile.task_category
@@ -423,37 +462,56 @@ class ExecutionEngine:
                 if not (is_webcam and has_webcam_text):
                     codes.append("low_vision_confidence")
                     reasons.append(
-                        "low_vision_confidence: YOLOv8n detected 0 objects in visual frame"
+                        "low_vision_confidence: local YOLO detected 0 objects above 0.55"
                     )
             else:
+                top_det = vision_output.detections[0]
                 max_conf = max(d.confidence for d in vision_output.detections)
-                if max_conf < VISION_CONFIDENCE_THRESHOLD:
+                if len(verified_detections) == 0 or not getattr(
+                    top_det, "verified_local", top_det.confidence >= VISION_CONFIDENCE_THRESHOLD
+                ):
                     codes.append("low_vision_confidence")
                     reasons.append(
-                        f"low_vision_confidence: max object confidence {max_conf:.2f} < {VISION_CONFIDENCE_THRESHOLD:.2f}"
+                        f"low_vision_confidence: top object confidence {top_det.confidence:.2f} "
+                        f"(max={max_conf:.2f}) < {VISION_CONFIDENCE_THRESHOLD:.2f} strict gate"
                     )
 
-        # Rule B: low_ocr_confidence
+        # Rule B: low_ocr_confidence or readable OCR context needing VLM interpretation
         wants_ocr = (
             "text_extraction" in profile.required_capabilities
             or profile.task_category
             in {TaskCategory.DOCUMENT_READING, TaskCategory.MULTIMODAL_ASSIST}
         )
-        if wants_ocr and ocr_output is not None:
-            if ocr_output.line_count == 0:
+        if ocr_output is not None:
+            if wants_ocr and ocr_output.line_count == 0:
                 if not (is_webcam and has_webcam_objects):
                     codes.append("low_ocr_confidence")
                     reasons.append(
                         "low_ocr_confidence: PP-OCR extracted 0 readable text lines"
                     )
-            elif (ocr_output.avg_confidence or 0.0) < OCR_CONFIDENCE_THRESHOLD:
+            elif ocr_output.line_count > 0:
                 avg_c = ocr_output.avg_confidence or 0.0
-                codes.append("low_ocr_confidence")
-                reasons.append(
-                    f"low_ocr_confidence: avg OCR confidence {avg_c:.2f} < {OCR_CONFIDENCE_THRESHOLD:.2f}"
-                )
+                if wants_ocr and avg_c < OCR_CONFIDENCE_THRESHOLD:
+                    codes.append("low_ocr_confidence")
+                    reasons.append(
+                        f"low_ocr_confidence: avg OCR confidence {avg_c:.2f} < {OCR_CONFIDENCE_THRESHOLD:.2f}"
+                    )
+                elif len(ocr_output.full_text.strip()) >= 3:
+                    codes.append("ocr_vlm_interpretation")
+                    reasons.append(
+                        f"ocr_vlm_interpretation: PP-OCR extracted {ocr_output.line_count} readable line(s)"
+                    )
 
-        # Rule C: high_risk_verification
+        # Rule C: blurry / low-light scene ambiguity
+        if request.image_metadata and (
+            request.image_metadata.low_light or request.image_metadata.motion_blur
+        ):
+            codes.append("unclear_scene_conditions")
+            reasons.append(
+                "unclear_scene_conditions: low_light/motion_blur requires multimodal VLM verification"
+            )
+
+        # Rule D: high_risk_verification
         if risk.risk_score >= HIGH_RISK_ESCALATION_THRESHOLD:
             codes.append("high_risk_verification")
             reasons.append(
@@ -478,7 +536,14 @@ class ExecutionEngine:
         ocr_output: Optional[OcrOutput],
         escalation_reasons: List[str],
         trigger_codes: List[str],
-    ) -> tuple[StageExecutionResult, Optional[VlmOutput], ExecutionPlan, List[str]]:
+    ) -> tuple[
+        StageExecutionResult,
+        Optional[StageExecutionResult],
+        Optional[OcrOutput],
+        Optional[VlmOutput],
+        ExecutionPlan,
+        List[str],
+    ]:
         vlm_comp = registry.get("vlm_contextual_reasoner")
         if vlm_comp is None:
             raise RuntimeError("vlm_contextual_reasoner missing from registry.")
@@ -486,7 +551,9 @@ class ExecutionEngine:
         used_cost = sum(n.expected_cost_units for n in pre_verifier_nodes)
         elapsed_ms = sum(r.measured_ms for r in executed_results)
 
-        strict_low_budget = budget.tier == BudgetTier.LOW
+        strict_low_budget = (
+            budget.tier == BudgetTier.LOW or budget.max_latency_ms < 800
+        )
         explicit_cap_exhausted = (
             budget.overridden_by_user
             and not request.safety_critical
@@ -522,19 +589,58 @@ class ExecutionEngine:
                 triggered_by_escalation=True,
                 escalation_reason=reason_summary,
             )
-            return blocked_stage, None, plan, [uncertainty_warning]
+            return blocked_stage, None, ocr_output, None, plan, [uncertainty_warning]
+
+        # When escalating cleanly (>= 800ms budget), auto-run PP-OCRv4 first if skipped so VLM receives any printed text
+        extra_ocr_stage: Optional[StageExecutionResult] = None
+        new_nodes = list(pre_verifier_nodes)
+        updated_ocr_output = ocr_output
+        if updated_ocr_output is None and image is not None:
+            ocr_comp = registry.get("paddleocr_reader")
+            if ocr_comp is not None:
+                ocr_node = PlanNode(
+                    step_index=len(new_nodes) + 1,
+                    component_id=ocr_comp.id,
+                    component_name=ocr_comp.name,
+                    component_type=ocr_comp.component_type,
+                    role_in_plan="Runtime-escalated text extraction before VLM synthesis",
+                    availability_status=ocr_comp.availability_status,
+                    expected_latency_ms=ocr_comp.expected_latency_ms,
+                    expected_cost_units=ocr_comp.expected_cost_units,
+                    selection_reason="Auto-triggered PP-OCRv4 during low-confidence local escalation.",
+                    depends_on=[n.component_id for n in new_nodes[-1:]] or [],
+                    triggered_by_escalation=True,
+                    escalation_reason=reason_summary,
+                )
+                extra_ocr_stage, _, o_out, _ = self._execute_single_node(
+                    node=ocr_node,
+                    request=request,
+                    profile=profile,
+                    risk=risk,
+                    image=image,
+                    vision_output=vision_output,
+                    ocr_output=None,
+                    escalation_reasons=escalation_reasons,
+                    triggered_by_escalation=True,
+                )
+                if o_out is not None:
+                    updated_ocr_output = o_out
+                new_nodes.append(ocr_node)
+                plan.skipped_components = [
+                    c for c in plan.skipped_components if c != "paddleocr_reader"
+                ]
 
         # Budget allows runtime escalation (or safety_critical non-LOW override active)
         upstream_ids = [
             n.component_id
-            for n in pre_verifier_nodes
+            for n in new_nodes
             if n.component_id in {"yolov8n_detector", "paddleocr_reader"}
         ]
         if not upstream_ids:
-            upstream_ids = [pre_verifier_nodes[-1].component_id]
+            upstream_ids = [new_nodes[-1].component_id]
 
         escalated_node = PlanNode(
-            step_index=len(pre_verifier_nodes) + 1,
+            step_index=len(new_nodes) + 1,
             component_id=vlm_comp.id,
             component_name=vlm_comp.name,
             component_type=vlm_comp.component_type,
@@ -555,13 +661,13 @@ class ExecutionEngine:
             risk=risk,
             image=image,
             vision_output=vision_output,
-            ocr_output=ocr_output,
+            ocr_output=updated_ocr_output,
             escalation_reasons=escalation_reasons,
             triggered_by_escalation=True,
         )
 
         # Splice escalated VLM node before verifier and update edges & totals
-        new_nodes = list(pre_verifier_nodes) + [escalated_node]
+        new_nodes.append(escalated_node)
         for v_node in verifier_nodes:
             updated_v = v_node.model_copy(
                 update={
@@ -628,4 +734,4 @@ class ExecutionEngine:
         plan.decision_rationale.append(
             f"Runtime confidence gate escalated to {vlm_comp.name}: {reason_summary}."
         )
-        return stage_res, vlm_out, plan, []
+        return stage_res, extra_ocr_stage, updated_ocr_output, vlm_out, plan, []

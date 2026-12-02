@@ -79,6 +79,9 @@ function describePrimaryBearing(result: TaskExecutionResponse): string {
 
 export function formatHumanSpokenGuidance(result: TaskExecutionResponse): string {
   const detections = result.vision_output?.detections || [];
+  const verifiedDetections = detections.filter(
+    (d) => d.verified_local !== false
+  );
   const cleanOcr = extractCleanOcr(result.ocr_output);
   const fullOcrUpper = (result.ocr_output?.full_text || "").toUpperCase();
   const taskLower = result.task_description.toLowerCase();
@@ -135,10 +138,20 @@ export function formatHumanSpokenGuidance(result: TaskExecutionResponse): string
     return "Caution: Crowded, low-visibility intersection ahead with multiple pedestrians. Slow down and proceed carefully.";
   }
 
-  // General Live Camera & Custom Image Detections (accurate normalized spatial phrasing)
-  if (detections.length > 0) {
+  // Real Remote Multimodal VLM Recognition (Gemini / OpenRouter) takes precedence on escalated/uncertain frames
+  const vlmText = result.vlm_output?.assistive_response?.trim();
+  if (
+    vlmText &&
+    result.vlm_output?.provider_mode !== "local_evidence_synthesizer" &&
+    !/^(Visual scan detected|Fast-path)/i.test(vlmText)
+  ) {
+    return sanitizeForSpeech(vlmText);
+  }
+
+  // General Live Camera & Custom Image Detections (strict >= 0.68 verified objects only)
+  if (verifiedDetections.length > 0) {
     const counts = new Map<string, number>();
-    for (const d of detections) {
+    for (const d of verifiedDetections) {
       const lbl = d.label.trim().toLowerCase();
       counts.set(lbl, (counts.get(lbl) || 0) + 1);
     }
@@ -189,11 +202,10 @@ export function formatHumanSpokenGuidance(result: TaskExecutionResponse): string
     return "Text detected, but lighting is unclear. Hold steady and move closer.";
   }
 
-  const vlmText = result.vlm_output?.assistive_response?.trim();
   if (
     vlmText &&
-    result.vlm_output?.provider_mode !== "local_evidence_synthesizer" &&
-    !/^(Visual scan detected|Fast-path)/i.test(vlmText)
+    /object unclear/i.test(vlmText) &&
+    (detections.length > 0 || result.modality === "image")
   ) {
     return sanitizeForSpeech(vlmText);
   }

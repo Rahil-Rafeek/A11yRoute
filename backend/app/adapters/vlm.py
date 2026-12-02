@@ -39,13 +39,29 @@ def _encode_image_base64(image: Image.Image, max_dim: int = 768) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def _extract_json_object(raw_text: str) -> Dict[str, Any]:
-    """Parse JSON from an LLM text response, stripping optional markdown code fences."""
+def _extract_json_or_fallback(raw_text: str) -> Dict[str, Any]:
+    """Parse JSON from an LLM response, gracefully wrapping plain-text responses."""
     cleaned = raw_text.strip()
     fence_match = re.search(r"```(?:json)?\s*(\{.*\})\s*```", cleaned, flags=re.DOTALL)
     if fence_match:
         cleaned = fence_match.group(1)
-    return json.loads(cleaned)
+    else:
+        brace_match = re.search(r"(\{.*\})", cleaned, flags=re.DOTALL)
+        if brace_match:
+            try:
+                return json.loads(brace_match.group(1))
+            except json.JSONDecodeError:
+                pass
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        return {
+            "assistive_response": cleaned,
+            "primary_objects": [],
+            "reasoning_summary": "Direct multimodal VLM observation.",
+            "confidence": 0.85,
+            "safety_warnings": [],
+        }
 
 
 class VlmReasonerAdapter:
@@ -98,6 +114,7 @@ class VlmReasonerAdapter:
                     assistive_response=api_result["assistive_response"],
                     reasoning_summary=api_result["reasoning_summary"],
                     confidence=api_result["confidence"],
+                    primary_objects=api_result["primary_objects"],
                     safety_warnings=api_result["safety_warnings"],
                     evidence_sources=self._collect_evidence_sources(
                         image, vision_output, ocr_output, "gemini_api"
@@ -127,6 +144,7 @@ class VlmReasonerAdapter:
                     assistive_response=api_result["assistive_response"],
                     reasoning_summary=api_result["reasoning_summary"],
                     confidence=api_result["confidence"],
+                    primary_objects=api_result["primary_objects"],
                     safety_warnings=api_result["safety_warnings"],
                     evidence_sources=self._collect_evidence_sources(
                         image, vision_output, ocr_output, "openrouter_api"
@@ -160,13 +178,23 @@ class VlmReasonerAdapter:
         ocr_output: Optional[OcrOutput],
         escalation_reasons: List[str],
     ) -> str:
-        det_summary = (
+        verified_summary = (
             [
                 {"label": d.label, "confidence": d.confidence, "bbox": d.bbox}
-                for d in vision_output.detections[:12]
+                for d in vision_output.detections[:8]
+                if getattr(d, "verified_local", d.confidence >= 0.68)
             ]
             if vision_output is not None
             else "not_run"
+        )
+        uncertain_candidates = (
+            [
+                {"label": d.label, "confidence": d.confidence}
+                for d in vision_output.detections[:4]
+                if not getattr(d, "verified_local", d.confidence >= 0.68)
+            ]
+            if vision_output is not None
+            else []
         )
         ocr_summary = (
             {
@@ -178,21 +206,21 @@ class VlmReasonerAdapter:
             else "not_run"
         )
         return (
-            "You are A11yRoute's assistive-technology contextual reasoner for blind/low-vision "
-            "and deaf/hard-of-hearing wearable users. Stay strictly grounded in the image and "
-            "perception outputs below; never invent unseen objects or text.\n"
+            "You are the vision module of smart glasses for a blind user. Identify the primary "
+            "object(s), printed text, and any immediate physical or medical hazard in this image "
+            "in 1-2 clear, direct sentences (under 25 words). Never guess if blurry.\n"
             f"User Task: {request.task_description}\n"
             f"Environment: {request.environment.value} | Safety Critical: {request.safety_critical}\n"
-            f"Risk Level: {risk.risk_level.value} (score={risk.risk_score})\n"
-            f"Task Category: {profile.task_category.value}\n"
             f"Escalation Reasons: {escalation_reasons or ['planned_upfront']}\n"
-            f"YOLOv8n Detections: {json.dumps(det_summary)}\n"
-            f"PP-OCR Text Output: {json.dumps(ocr_summary)}\n\n"
+            f"High-Confidence Local Detections (>=0.68): {json.dumps(verified_summary)}\n"
+            f"Unverified Low-Confidence Candidates (treat skeptically, override using the image): {json.dumps(uncertain_candidates)}\n"
+            f"PP-OCRv4 Printed Text: {json.dumps(ocr_summary)}\n\n"
             "Return ONLY a JSON object with keys:\n"
-            '  "assistive_response": concise, actionable 1-3 sentence guidance for the user,\n'
-            '  "reasoning_summary": how detections, OCR text, and context were synthesized,\n'
-            '  "confidence": float between 0.0 and 1.0 reflecting actual visual certainty,\n'
-            '  "safety_warnings": list of concrete hazard or ambiguity strings.'
+            '  "assistive_response": 1-2 clear direct sentences under 25 words naming real object(s)/text/hazards,\n'
+            '  "primary_objects": list of 1-4 concise visible object names in lowercase (e.g. ["pen", "notebook"]),\n'
+            '  "reasoning_summary": brief factual note of visual + OCR evidence,\n'
+            '  "confidence": float between 0.0 and 1.0,\n'
+            '  "safety_warnings": list of concrete hazard strings if any (empty list if none).'
         )
 
     def _call_gemini(
@@ -236,7 +264,7 @@ class VlmReasonerAdapter:
             data = resp.json()
 
         text = data["candidates"][0]["content"]["parts"][0]["text"]
-        parsed = _extract_json_object(text)
+        parsed = _extract_json_or_fallback(text)
         return self._normalize_api_payload(parsed)
 
     def _call_openrouter(
@@ -265,34 +293,52 @@ class VlmReasonerAdapter:
         else:
             content = prompt
 
-        with httpx.Client(timeout=self._timeout) as client:
-            resp = client.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self._openrouter_api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self._openrouter_model,
-                    "messages": [{"role": "user", "content": content}],
-                },
-            )
-            resp.raise_for_status()
-            data = resp.json()
+        candidate_models = [self._openrouter_model]
+        if self._openrouter_model != "openai/gpt-4o-mini":
+            candidate_models.append("openai/gpt-4o-mini")
 
-        text = data["choices"][0]["message"]["content"]
-        parsed = _extract_json_object(text)
-        return self._normalize_api_payload(parsed)
+        last_exc: Optional[Exception] = None
+        with httpx.Client(timeout=self._timeout) as client:
+            for model_name in candidate_models:
+                try:
+                    resp = client.post(
+                        "https://openrouter.ai/api/v1/chat/completions",
+                        headers={
+                            "Authorization": f"Bearer {self._openrouter_api_key}",
+                            "Content-Type": "application/json",
+                        },
+                        json={
+                            "model": model_name,
+                            "messages": [{"role": "user", "content": content}],
+                        },
+                    )
+                    resp.raise_for_status()
+                    data = resp.json()
+                    text = data["choices"][0]["message"]["content"]
+                    parsed = _extract_json_or_fallback(text)
+                    return self._normalize_api_payload(parsed)
+                except Exception as exc:
+                    last_exc = exc
+        raise RuntimeError(f"OpenRouter VLM models failed: {last_exc}")
 
     @staticmethod
     def _normalize_api_payload(parsed: Dict[str, Any]) -> Dict[str, Any]:
-        conf = float(parsed.get("confidence", 0.65))
+        conf = float(parsed.get("confidence", 0.78))
         conf = round(min(0.95, max(0.05, conf)), 3)
         warnings = parsed.get("safety_warnings") or []
         if isinstance(warnings, str):
             warnings = [warnings]
+        primary_raw = parsed.get("primary_objects") or []
+        if isinstance(primary_raw, str):
+            primary_raw = [primary_raw]
+        primary_objects = [
+            " ".join(str(item).strip().lower().split())
+            for item in primary_raw
+            if str(item).strip()
+        ][:4]
         return {
             "assistive_response": str(parsed["assistive_response"]).strip(),
+            "primary_objects": primary_objects,
             "reasoning_summary": str(
                 parsed.get("reasoning_summary", "Synthesized via remote VLM API.")
             ).strip(),
@@ -316,14 +362,34 @@ class VlmReasonerAdapter:
         reasoning_bits: List[str] = []
         warnings: List[str] = []
 
-        # 1. Grounded object detection synthesis
+        # 1. Grounded object detection synthesis (strict >= 0.68 confidence gate)
         vision_conf_signal: Optional[float] = None
+        verified_detections = (
+            [
+                d
+                for d in vision_output.detections
+                if getattr(d, "verified_local", d.confidence >= 0.68)
+            ]
+            if vision_output is not None
+            else []
+        )
+        uncertain_detections = (
+            [
+                d
+                for d in vision_output.detections
+                if not getattr(d, "verified_local", d.confidence >= 0.68)
+            ]
+            if vision_output is not None
+            else []
+        )
+        has_readable_ocr = ocr_output is not None and ocr_output.line_count > 0
+
         if vision_output is not None:
-            if vision_output.object_count > 0:
-                counts = Counter(d.label for d in vision_output.detections)
-                top_conf = max(d.confidence for d in vision_output.detections)
-                avg_det_conf = sum(d.confidence for d in vision_output.detections) / len(
-                    vision_output.detections
+            if verified_detections:
+                counts = Counter(d.label for d in verified_detections)
+                top_conf = max(d.confidence for d in verified_detections)
+                avg_det_conf = sum(d.confidence for d in verified_detections) / len(
+                    verified_detections
                 )
                 vision_conf_signal = round(0.6 * top_conf + 0.4 * avg_det_conf, 3)
 
@@ -336,25 +402,29 @@ class VlmReasonerAdapter:
                     f"(top confidence {int(round(top_conf * 100))}%)."
                 )
                 reasoning_bits.append(
-                    f"YOLOv8n supplied {vision_output.object_count} detection(s) "
+                    f"Local YOLO supplied {len(verified_detections)} verified detection(s) (>=0.68) "
                     f"with avg confidence {avg_det_conf:.2f}."
                 )
-                if top_conf < 0.55:
-                    warnings.append(
-                        f"Low object detection confidence ({int(round(top_conf * 100))}%); "
-                        "verify obstacle boundaries before moving."
-                    )
             else:
                 vision_conf_signal = 0.30
-                response_parts.append(
-                    "No COCO object classes were detected in the frame above the confidence threshold."
-                )
-                reasoning_bits.append(
-                    "YOLOv8n ran on the uploaded image and returned 0 detections."
-                )
+                if not has_readable_ocr:
+                    response_parts.append(
+                        "Object unclear at close range. Add GEMINI_API_KEY or OPENROUTER_API_KEY "
+                        "in backend/.env for full open-world VLM recognition."
+                    )
+                if uncertain_detections:
+                    top_uncertain = max(d.confidence for d in uncertain_detections)
+                    reasoning_bits.append(
+                        f"Suppressed {len(uncertain_detections)} unverified local candidate(s) "
+                        f"(max confidence {top_uncertain:.2f} < 0.68 gate) to avoid false labels."
+                    )
+                else:
+                    reasoning_bits.append(
+                        "Local YOLO returned 0 detections above threshold."
+                    )
                 warnings.append(
-                    "Zero objects detected in visual frame; unseen obstacles, stairs, or "
-                    "non-COCO hazards may still be present."
+                    "No object reached the 68% local confidence gate; configure GEMINI_API_KEY "
+                    "or OPENROUTER_API_KEY in backend/.env for open-world VLM verification."
                 )
 
         # 2. Grounded OCR synthesis

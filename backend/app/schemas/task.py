@@ -216,11 +216,14 @@ class ExecutionPlan(BaseModel):
 
 
 class DetectedObject(BaseModel):
-    """Single object detection emitted by YOLOv8n."""
+    """Single object detection emitted by YOLOv8."""
 
     label: str
     confidence: float = Field(..., ge=0.0, le=1.0)
     bbox: List[float] = Field(..., min_length=4, max_length=4)
+    verified_local: bool = True
+    uncertain: bool = False
+    needs_vlm_escalation: bool = False
 
 
 class VisionOutput(BaseModel):
@@ -228,6 +231,9 @@ class VisionOutput(BaseModel):
 
     detections: List[DetectedObject]
     object_count: int = Field(..., ge=0)
+    verified_count: int = Field(default=0, ge=0)
+    uncertain_count: int = Field(default=0, ge=0)
+    needs_vlm_escalation: bool = False
     inference_ms: float = Field(..., ge=0.0)
     model_load_ms: Optional[float] = Field(default=None, ge=0.0)
     device: str = "cpu"
@@ -261,6 +267,7 @@ class VlmOutput(BaseModel):
     assistive_response: str
     reasoning_summary: str
     confidence: float = Field(..., ge=0.0, le=1.0)
+    primary_objects: List[str] = Field(default_factory=list)
     safety_warnings: List[str] = Field(default_factory=list)
     evidence_sources: List[str] = Field(default_factory=list)
     provider_mode: str  # "gemini_api" | "openrouter_api" | "local_evidence_synthesizer"

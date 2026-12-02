@@ -8,6 +8,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = BACKEND_ROOT.parent
 
 
 class Settings(BaseSettings):
@@ -43,7 +44,7 @@ class Settings(BaseSettings):
         description="Path to local YOLOv8n weights file",
     )
     yolo_conf_threshold: float = Field(
-        default=0.38, ge=0.05, le=0.95, description="Confidence threshold for YOLO object detections"
+        default=0.55, ge=0.05, le=0.95, description="Confidence threshold for YOLO object detections"
     )
     max_upload_bytes: int = Field(
         default=10 * 1024 * 1024, ge=1024, description="Maximum uploaded image size in bytes"
@@ -67,7 +68,7 @@ class Settings(BaseSettings):
     )
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(str(BACKEND_ROOT / ".env"), str(REPO_ROOT / ".env"), ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )

@@ -19,6 +19,9 @@ from app.schemas.task import DetectedObject, VisionOutput
 
 logger = logging.getLogger("a11yroute.adapters.vision")
 
+STRICT_LOCAL_CONFIDENCE = 0.68
+UNCERTAIN_CONFIDENCE_FLOOR = 0.55
+
 ASSISTIVE_VOCABULARY: List[str] = [
     # Navigation & Street Hazards
     "person",
@@ -31,37 +34,34 @@ ASSISTIVE_VOCABULARY: List[str] = [
     "crosswalk",
     "stairs",
     "door",
-    "curb",
-    "wet floor sign",
-    "fire hydrant",
-    "pole",
-    # Indoor Obstacles
+    # Indoor Obstacles & Tech
     "chair",
     "table",
     "couch",
-    "bed",
     "backpack",
-    "suitcase",
-    "trash can",
     "laptop",
-    "tv monitor",
-    # Assistive & Daily Handheld Items
-    "medicine bottle",
-    "pill strip",
-    "medicine box",
-    "exit sign",
-    "emergency sign",
+    "keyboard",
+    "computer mouse",
+    "cell phone",
+    # Everyday & Assistive Handheld Items
     "water bottle",
     "cup",
-    "cell phone",
     "book",
     "document",
-    "id card",
     "eyeglasses",
     "keys",
-    "wallet",
     "watch",
+    "umbrella",
+    "scissors",
+    "fork",
+    "spoon",
+    "knife",
+    "banana",
+    "apple",
+    "medicine bottle",
+    "pill strip",
     "pen",
+    "exit sign",
 ]
 
 HAZARD_PRIORITY_WEIGHTS: Dict[str, float] = {
@@ -74,42 +74,36 @@ HAZARD_PRIORITY_WEIGHTS: Dict[str, float] = {
     "stop sign": 1.95,
     "traffic light": 1.9,
     "stairs": 1.95,
-    "curb": 1.85,
     "crosswalk": 1.8,
+    "knife": 1.85,
+    "scissors": 1.75,
     # Primary human/assistive safety objects
     "person": 1.7,
     "exit sign": 1.7,
-    "emergency sign": 1.7,
     "medicine bottle": 1.65,
     "pill strip": 1.65,
-    "medicine box": 1.65,
-    "wet floor sign": 1.65,
     "door": 1.55,
-    "fire hydrant": 1.5,
-    "pole": 1.5,
     # Handheld & indoor obstacles
     "chair": 1.3,
     "table": 1.25,
     "couch": 1.2,
-    "bed": 1.2,
     "backpack": 1.2,
-    "suitcase": 1.25,
-    "trash can": 1.2,
     "laptop": 1.15,
-    "tv monitor": 1.15,
-    "tv": 1.15,
+    "keyboard": 1.15,
+    "computer mouse": 1.15,
     "water bottle": 1.2,
     "bottle": 1.2,
     "cup": 1.2,
     "cell phone": 1.25,
     "book": 1.15,
-    "document": 1.25,
-    "id card": 1.25,
     "eyeglasses": 1.35,
-    "keys": 1.35,
-    "wallet": 1.25,
     "watch": 1.15,
-    "pen": 1.1,
+    "umbrella": 1.2,
+    "fork": 1.15,
+    "spoon": 1.15,
+    "banana": 1.15,
+    "apple": 1.15,
+    "pen": 1.15,
 }
 
 
@@ -302,14 +296,31 @@ class YoloDetectorAdapter:
                     label = " ".join(raw_label.strip().lower().split())
                     conf = round(float(box.conf[0]), 4)
                     xyxy = [round(float(coord), 1) for coord in box.xyxy[0].tolist()]
+                    verified_local = conf >= STRICT_LOCAL_CONFIDENCE
+                    uncertain = not verified_local
                     detections.append(
-                        DetectedObject(label=label, confidence=conf, bbox=xyxy)
+                        DetectedObject(
+                            label=label,
+                            confidence=conf,
+                            bbox=xyxy,
+                            verified_local=verified_local,
+                            uncertain=uncertain,
+                            needs_vlm_escalation=uncertain,
+                        )
                     )
 
         detections.sort(key=detection_priority_score, reverse=True)
+        verified_count = sum(1 for det in detections if det.verified_local)
+        uncertain_count = sum(1 for det in detections if det.uncertain)
+        needs_vlm_escalation = (verified_count == 0) or (
+            bool(detections) and detections[0].uncertain
+        )
         return VisionOutput(
             detections=detections,
             object_count=len(detections),
+            verified_count=verified_count,
+            uncertain_count=uncertain_count,
+            needs_vlm_escalation=needs_vlm_escalation,
             inference_ms=inference_ms,
             model_load_ms=load_ms,
             device=self._device,
