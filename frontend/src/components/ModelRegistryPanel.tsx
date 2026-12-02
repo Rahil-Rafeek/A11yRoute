@@ -159,11 +159,39 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
   const [activeTraceId, setActiveTraceId] = useState<PacketTraceId>("street_hazard");
   const [litStepIdx, setLitStepIdx] = useState<number>(3);
   const [traceRunCounter, setTraceRunCounter] = useState<number>(1);
+  const [isManualHold, setIsManualHold] = useState<boolean>(false);
+
+  const overrideTimerRef = React.useRef<number | null>(null);
 
   const activeTrace =
     PACKET_TRACES.find((t) => t.id === activeTraceId) || PACKET_TRACES[0];
 
-  // Animate packet pulse through trace sequence cleanly once per trigger
+  // Continuous auto-cycling photon packet trace loop (every 4.5s when not on 6s manual hold)
+  useEffect(() => {
+    if (isManualHold) return;
+    const intervalId = window.setInterval(() => {
+      setActiveTraceId((prev) => {
+        const curIdx = PACKET_TRACES.findIndex((t) => t.id === prev);
+        const nextIdx = (curIdx + 1) % PACKET_TRACES.length;
+        const nextTrace = PACKET_TRACES[nextIdx];
+        setExploded(!nextTrace.compressed);
+        return nextTrace.id;
+      });
+      setTraceRunCounter((c) => c + 1);
+    }, 4500);
+    return () => window.clearInterval(intervalId);
+  }, [isManualHold]);
+
+  // Clean up 6s manual hold timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (overrideTimerRef.current !== null) {
+        window.clearTimeout(overrideTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Animate packet pulse upward through trace sequence on every cycle or manual trigger
   useEffect(() => {
     setLitStepIdx(0);
     const timers = activeTrace.sequence.map((_, idx) =>
@@ -172,14 +200,26 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [activeTrace, traceRunCounter]);
 
+  const triggerManualHoldWindow = () => {
+    setIsManualHold(true);
+    if (overrideTimerRef.current !== null) {
+      window.clearTimeout(overrideTimerRef.current);
+    }
+    overrideTimerRef.current = window.setTimeout(() => {
+      setIsManualHold(false);
+    }, 6000);
+  };
+
   const handleRunTrace = (trace: TracePreset) => {
     setActiveTraceId(trace.id);
     setTraceRunCounter((c) => c + 1);
-    if (trace.compressed) {
-      setExploded(false);
-    } else {
-      setExploded(true);
-    }
+    setExploded(!trace.compressed);
+    triggerManualHoldWindow();
+  };
+
+  const handleSelectLayer = (layerId: string) => {
+    setSelectedLayerId(layerId);
+    triggerManualHoldWindow();
   };
 
   const modelMap = new Map(models.map((m) => [m.id, m]));
@@ -233,21 +273,27 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
     }
 
     const zOffset = exploded ? (5 - visualIndex) * 14 : 0;
+    const pulseAnimClass = isLit ? "animate-[waferPulseGlow_2.2s_ease-in-out_infinite]" : "";
 
     return (
-      <button
+      <div
         key={spec.id}
-        type="button"
-        onClick={() => setSelectedLayerId(spec.id)}
         style={{
-          transform: exploded
-            ? `translateZ(${zOffset}px)`
-            : "translateZ(0px)",
+          animation: `waferFloat 4.2s ease-in-out ${visualIndex * 0.35}s infinite`,
         }}
-        className={`group relative w-full cursor-pointer rounded-2xl border px-5 py-3.5 text-left backdrop-blur-md transition-all duration-700 ease-out hover:-translate-y-1 ${borderBg} ${
-          isSelected ? "ring-2 ring-emerald-400/70 ring-offset-2 ring-offset-[#08090D]" : ""
-        }`}
       >
+        <button
+          type="button"
+          onClick={() => handleSelectLayer(spec.id)}
+          style={{
+            transform: exploded
+              ? `translateZ(${zOffset}px)`
+              : "translateZ(0px)",
+          }}
+          className={`group relative w-full cursor-pointer rounded-2xl border px-5 py-3.5 text-left backdrop-blur-md transition-all duration-700 ease-out hover:-translate-y-1 ${borderBg} ${pulseAnimClass} ${
+            isSelected ? "ring-2 ring-emerald-400/70 ring-offset-2 ring-offset-[#08090D]" : ""
+          }`}
+        >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <span className={`font-mono text-[11px] font-bold uppercase ${accentText}`}>
@@ -282,7 +328,8 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
           <span>{spec.tierLabel}</span>
           <span>{spec.footprintLabel}</span>
         </div>
-      </button>
+        </button>
+      </div>
     );
   };
 
@@ -292,6 +339,32 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
       aria-labelledby="registry-heading"
       className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8"
     >
+      <style>{`
+        @keyframes stackIsometricBreathe {
+          0%, 100% {
+            transform: rotateX(27deg) rotateZ(-8deg) translateY(0px) scale(0.96);
+          }
+          50% {
+            transform: rotateX(31deg) rotateZ(-6deg) translateY(-6px) scale(0.97);
+          }
+        }
+        @keyframes waferFloat {
+          0%, 100% {
+            transform: translateY(0px);
+          }
+          50% {
+            transform: translateY(-4px);
+          }
+        }
+        @keyframes waferPulseGlow {
+          0%, 100% {
+            filter: brightness(1);
+          }
+          50% {
+            filter: brightness(1.18);
+          }
+        }
+      `}</style>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-400">
@@ -329,8 +402,11 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
           <div
             style={{
               transform: exploded
-                ? "rotateX(28deg) rotateZ(-8deg) scale(0.96)"
+                ? undefined
                 : "rotateX(0deg) rotateZ(0deg) scale(1)",
+              animation: exploded
+                ? "stackIsometricBreathe 6s ease-in-out infinite"
+                : undefined,
               transformStyle: "preserve-3d",
             }}
             className={`mx-auto w-full max-w-xl transition-all duration-700 ease-out ${
@@ -369,12 +445,12 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
         <div className="flex min-w-0 flex-col justify-between gap-5 rounded-2xl border border-white/[0.08] bg-[#11131A] p-6 lg:col-span-5">
           {/* Interactive "Trace a Live Packet" Triggers */}
           <div>
-            <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
               <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-400">
                 Trace a Live Packet
               </span>
-              <span className="font-mono text-[11px] text-slate-400">
-                {activeTrace.badgeText}
+              <span className="font-mono text-[10px] text-slate-400">
+                {isManualHold ? "Manual Focus (Resuming in 6s)" : "Auto-Loop · 4.5s Pulse"}
               </span>
             </div>
 

@@ -320,6 +320,8 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
   const safetyCompliancePct = agg ? agg.safety_gate_compliance_rate_pct : 100;
 
   const [selectedId, setSelectedId] = useState<string>(scenarios[0].scenario_id);
+  const [autoTour, setAutoTour] = useState<boolean>(true);
+  const [isHoveringNode, setIsHoveringNode] = useState<boolean>(false);
   const [timeHour, setTimeHour] = useState<number>(3.1); // Starts near 11:06 AM showing Cloud 12% vs A11yRoute 74%
   const [autoScrub, setAutoScrub] = useState<boolean>(false);
 
@@ -328,6 +330,19 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
       setSelectedId(scenarios[0].scenario_id);
     }
   }, [scenarios, selectedId]);
+
+  // Automatic sequential node spotlight every 2.4 seconds across all 8 scenario dots
+  useEffect(() => {
+    if (!autoTour || isHoveringNode || scenarios.length === 0) return;
+    const intervalId = window.setInterval(() => {
+      setSelectedId((prev) => {
+        const curIdx = scenarios.findIndex((s) => s.scenario_id === prev);
+        const nextIdx = (curIdx + 1) % scenarios.length;
+        return scenarios[nextIdx].scenario_id;
+      });
+    }, 2400);
+    return () => window.clearInterval(intervalId);
+  }, [autoTour, isHoveringNode, scenarios]);
 
   useEffect(() => {
     if (!autoScrub) return;
@@ -346,6 +361,11 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
   const reticleX = mapX(activeScenario.adaptive_actual_latency_ms);
   const reticleY = mapY(activeScenario.cost_savings_pct);
   const safetyZoneWidth = mapX(150) - PLOT_LEFT;
+
+  const tooltipLeftPct = (reticleX / 640) * 100;
+  const tooltipTopPct = (reticleY / 340) * 100;
+  const placeTooltipLeft = reticleX > 360;
+  const placeTooltipBelow = reticleY < 95;
 
   // Build SVG polylines for battery discharge curves
   const sampleHours = useMemo(() => {
@@ -488,12 +508,26 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
               <span className="inline-block h-2.5 w-2.5 rounded-full border border-slate-400" />
               Fixed Cloud Ghost
             </span>
+            <button
+              type="button"
+              onClick={() => setAutoTour((v) => !v)}
+              className={`rounded-full border px-3 py-1 text-[10px] font-semibold transition ${
+                autoTour && !isHoveringNode
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-amber-400/50 bg-amber-500 text-slate-950 hover:bg-amber-400"
+              }`}
+            >
+              {autoTour ? "Auto-Tour: ON" : "Resume Auto-Tour"}
+            </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Interactive SVG Scatter Coordinate Plane */}
-          <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#08090D] p-3 lg:col-span-7">
+          {/* Interactive SVG Scatter Coordinate Plane + Floating Spotlight Pop-up */}
+          <div
+            onMouseLeave={() => setIsHoveringNode(false)}
+            className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#08090D] p-3 lg:col-span-7"
+          >
             <svg
               viewBox="0 0 640 340"
               className="h-auto w-full select-none"
@@ -652,7 +686,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                 );
               })}
 
-              {/* Animated SVG Crosshairs snapped to selected coordinate */}
+              {/* Animated SVG Crosshairs & Expanding Sonar Ring snapped to selected coordinate */}
               <g className="pointer-events-none transition-all duration-300">
                 <line
                   x1={PLOT_LEFT}
@@ -660,7 +694,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                   x2={PLOT_RIGHT}
                   y2={reticleY}
                   stroke={activeTone.hex}
-                  strokeOpacity="0.45"
+                  strokeOpacity="0.48"
                   strokeWidth="1"
                   strokeDasharray="3 3"
                 />
@@ -670,19 +704,28 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                   x2={reticleX}
                   y2={PLOT_BOTTOM}
                   stroke={activeTone.hex}
-                  strokeOpacity="0.45"
+                  strokeOpacity="0.48"
                   strokeWidth="1"
                   strokeDasharray="3 3"
                 />
                 <circle
                   cx={reticleX}
                   cy={reticleY}
-                  r="14"
+                  r="18"
                   fill="none"
                   stroke={activeTone.hex}
-                  strokeOpacity="0.65"
-                  strokeWidth="1.2"
-                  className="animate-pulse"
+                  strokeOpacity="0.55"
+                  strokeWidth="1.4"
+                  className="animate-ping"
+                />
+                <circle
+                  cx={reticleX}
+                  cy={reticleY}
+                  r="13"
+                  fill="none"
+                  stroke={activeTone.hex}
+                  strokeOpacity="0.8"
+                  strokeWidth="1.4"
                 />
               </g>
 
@@ -702,35 +745,64 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                   <g
                     key={s.scenario_id}
                     className="cursor-pointer"
-                    onMouseEnter={() => setSelectedId(s.scenario_id)}
-                    onClick={() => setSelectedId(s.scenario_id)}
+                    onMouseEnter={() => {
+                      setIsHoveringNode(true);
+                      setSelectedId(s.scenario_id);
+                    }}
+                    onMouseLeave={() => setIsHoveringNode(false)}
+                    onClick={() => {
+                      setAutoTour(false);
+                      setSelectedId(s.scenario_id);
+                    }}
                   >
-                    <circle cx={cx} cy={cy} r={isSelected ? 22 : 14} fill={`url(#${glowId})`} />
+                    <circle cx={cx} cy={cy} r={isSelected ? 24 : 14} fill={`url(#${glowId})`} />
                     <circle
                       cx={cx}
                       cy={cy}
-                      r={isSelected ? 7.5 : 5.5}
+                      r={isSelected ? 8.5 : 5.5}
                       fill={tone.hex}
                       stroke="#08090D"
                       strokeWidth="2"
-                      className="transition-all duration-200"
+                      className="transition-all duration-300"
                     />
-                    {isSelected && (
-                      <text
-                        x={cx + 11}
-                        y={cy < PLOT_TOP + 26 ? cy + 16 : cy - 10}
-                        fill="#F8FAFC"
-                        fontSize="10"
-                        fontWeight="600"
-                        fontFamily="Geist Mono, monospace"
-                      >
-                        {s.scenario_name} ({s.adaptive_actual_latency_ms.toFixed(0)}ms)
-                      </text>
-                    )}
                   </g>
                 );
               })}
             </svg>
+
+            {/* Floating Glass Pop-up Tooltip Card right beside active spotlight dot */}
+            <div
+              style={{
+                left: `${Math.min(Math.max(tooltipLeftPct, 10), 88)}%`,
+                top: `${Math.min(Math.max(tooltipTopPct, 12), 82)}%`,
+                transform: `translate(${placeTooltipLeft ? "calc(-100% - 14px)" : "14px"}, ${
+                  placeTooltipBelow ? "14px" : "calc(-100% - 12px)"
+                })`,
+              }}
+              className="pointer-events-none absolute z-20 w-56 rounded-xl border border-white/15 bg-[#11131A]/90 p-3 shadow-2xl backdrop-blur-md transition-all duration-500 ease-out"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-sans text-xs font-bold text-white">
+                  {activeScenario.scenario_name}
+                </span>
+                <span
+                  className={`shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${activeTone.pillClass}`}
+                >
+                  {activeTone.label}
+                </span>
+              </div>
+              <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-slate-300">
+                <span>
+                  Fixed {activeScenario.fixed_actual_latency_ms.toFixed(0)}ms →{" "}
+                  <strong className="text-white">
+                    {activeScenario.adaptive_actual_latency_ms.toFixed(0)}ms
+                  </strong>
+                </span>
+              </div>
+              <div className="mt-0.5 font-mono text-[10px] font-semibold text-emerald-400">
+                {activeScenario.cost_savings_pct}% Compute Saved
+              </div>
+            </div>
           </div>
 
           {/* Crisp Telemetry Reticle Readout Sidecar */}
@@ -807,7 +879,10 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                     <button
                       key={s.scenario_id}
                       type="button"
-                      onClick={() => setSelectedId(s.scenario_id)}
+                      onClick={() => {
+                        setAutoTour(false);
+                        setSelectedId(s.scenario_id);
+                      }}
                       className={`rounded-lg border px-2 py-1 font-mono text-[10px] transition ${
                         active
                           ? "border-emerald-400/60 bg-emerald-500 text-slate-950 font-semibold"
@@ -1051,7 +1126,10 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
               return (
                 <tr
                   key={s.scenario_id}
-                  onClick={() => setSelectedId(s.scenario_id)}
+                  onClick={() => {
+                    setAutoTour(false);
+                    setSelectedId(s.scenario_id);
+                  }}
                   className={`cursor-pointer transition ${
                     selected ? "bg-emerald-500/10" : "hover:bg-white/[0.03]"
                   }`}
