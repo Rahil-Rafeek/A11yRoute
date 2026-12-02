@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -15,7 +16,6 @@ import app.services.detector  # noqa: F401 - activates Node 1 YOLOWorld assistiv
 from app.adapters.vlm import (
     VlmReasonerAdapter,
     _encode_image_base64,
-    _extract_json_or_fallback,
 )
 from app.core.config import get_settings
 from app.schemas.task import (
@@ -103,6 +103,83 @@ def _native_build_grounded_prompt(
     )
 
 
+def _strip_markdown_fences(raw_text: str) -> str:
+    """Remove leading/trailing ```json or ``` markdown fences before JSON parsing."""
+    cleaned = raw_text.strip()
+    cleaned = re.sub(r"^\s*```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*```\s*$", "", cleaned)
+    return cleaned.strip()
+
+
+def _parse_gemini_json_cleanly(raw_text: str) -> Dict[str, Any]:
+    """Parse Gemini JSON cleanly, using regex extraction on truncated/malformed payloads."""
+    cleaned = _strip_markdown_fences(raw_text)
+
+    for candidate in (cleaned,):
+        try:
+            parsed = json.loads(candidate)
+            if isinstance(parsed, dict) and parsed.get("assistive_response"):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+
+    brace_match = re.search(r"(\{.*\})", cleaned, flags=re.DOTALL)
+    if brace_match:
+        try:
+            parsed = json.loads(brace_match.group(1))
+            if isinstance(parsed, dict) and parsed.get("assistive_response"):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+
+    # Regex fallback for truncated or fence-wrapped JSON responses
+    speech_match = re.search(
+        r'"assistive_response"\s*:\s*"((?:[^"\\]|\\.)*)"', cleaned
+    ) or re.search(r'"assistive_response"\s*:\s*"([^"\n]+)', cleaned)
+
+    objects_match = re.search(r'"primary_objects"\s*:\s*\[([^\]]*)', cleaned)
+    primary_objects: List[str] = []
+    if objects_match:
+        primary_objects = [
+            obj.strip()
+            for obj in re.findall(r'"([^"]+)"', objects_match.group(1))
+            if obj.strip()
+        ][:4]
+
+    if speech_match:
+        extracted = (
+            speech_match.group(1)
+            .replace('\\"', '"')
+            .replace("\\n", " ")
+            .strip()
+        )
+        return {
+            "assistive_response": extracted,
+            "primary_objects": primary_objects,
+            "reasoning_summary": "Extracted speech from Gemini JSON response.",
+            "confidence": 0.85,
+            "safety_warnings": [],
+        }
+
+    # Plain-text response safety: ensure raw JSON syntax never leaks to TTS
+    if cleaned.lstrip().startswith("{") or '"assistive_response"' in cleaned:
+        fallback_speech = (
+            f"Detected {', '.join(primary_objects)} ahead."
+            if primary_objects
+            else "Visual scene inspected, please hold steady and try again."
+        )
+    else:
+        fallback_speech = cleaned
+
+    return {
+        "assistive_response": fallback_speech,
+        "primary_objects": primary_objects,
+        "reasoning_summary": "Parsed Gemini response cleanly without raw JSON leakage.",
+        "confidence": 0.82,
+        "safety_warnings": [],
+    }
+
+
 def _native_call_gemini(
     self: VlmReasonerAdapter,
     request: TaskRequest,
@@ -154,7 +231,11 @@ def _native_call_gemini(
                 headers=headers,
                 json={
                     "contents": [{"parts": parts}],
-                    "generationConfig": {"temperature": 0.2},
+                    "generationConfig": {
+                        "maxOutputTokens": 512,
+                        "temperature": 0.2,
+                        "responseMimeType": "application/json",
+                    },
                 },
             )
             if resp.status_code == 200:
@@ -178,7 +259,7 @@ def _native_call_gemini(
         raise RuntimeError(last_error)
 
     raw_text = str(data["candidates"][0]["content"]["parts"][0]["text"]).strip()
-    parsed = _extract_json_or_fallback(raw_text)
+    parsed = _parse_gemini_json_cleanly(raw_text)
     normalized = self._normalize_api_payload(parsed)
     normalized["engine"] = active_model
     normalized["reasoning_summary"] = (
