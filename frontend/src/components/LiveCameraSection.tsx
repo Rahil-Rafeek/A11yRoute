@@ -318,7 +318,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       frameFile: File,
       isValidCycle: () => boolean,
       forceSpeakImmediate = false
-    ) => {
+    ): Promise<{ hadDetection: boolean }> => {
       const reqToken = ++reqTokenRef.current;
       try {
         setLoopStatus("scanning");
@@ -329,13 +329,20 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
           frameFile
         );
 
-        if (!isValidCycle() || reqTokenRef.current !== reqToken) return;
+        if (!isValidCycle() || reqTokenRef.current !== reqToken) {
+          return { hadDetection: false };
+        }
+
+        const detectedObjects = result.vision_output?.object_count ?? 0;
+        const detectedLines = result.ocr_output?.line_count ?? 0;
+        const hasRealDetection = detectedObjects > 0 || detectedLines > 0;
 
         const cleanGuidance = sanitizeForSpeech(formatHumanSpokenGuidance(result));
         const now = Date.now();
         const textChanged = cleanGuidance !== lastSpokenRef.current.text;
         const tenSecsElapsed = now - lastSpokenRef.current.atMs >= 10000;
         const shouldSpeak =
+          hasRealDetection &&
           autoSpeakRef.current &&
           cleanGuidance.length > 0 &&
           (forceSpeakImmediate || textChanged || tenSecsElapsed);
@@ -358,12 +365,14 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
             await speakCompleteAsync(cleanGuidance);
           }
         }
+        return { hadDetection: hasRealDetection };
       } catch (err) {
         if (isValidCycle() && reqTokenRef.current === reqToken) {
           setBackendError(
             err instanceof Error ? err.message : "Failed to analyze camera frame."
           );
         }
+        return { hadDetection: false };
       } finally {
         if (reqTokenRef.current === reqToken) {
           setIsSubmitting(false);
@@ -374,7 +383,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     [buildActivePayload, speakCompleteAsync, speakImmediate]
   );
 
-  // Strict Sequential Loop: capture -> await backend -> flush DOM + speak complete sentence -> 4->3->2->1s countdown
+  // Instant first scan (~300ms warm-up); silent 500ms re-scan on empty frames; speak + 4-3-2-1s countdown on real detections
   useEffect(() => {
     if (inputMode !== "webcam" || isPaused || !streamReady) {
       loopTokenRef.current += 1;
@@ -386,16 +395,17 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     const myToken = ++loopTokenRef.current;
 
     const executeLoop = async () => {
+      await new Promise((r) => setTimeout(r, 300));
       while (loopTokenRef.current === myToken) {
         const video = videoRef.current;
         if (!video || video.readyState < 3 || video.videoWidth < 320) {
-          await new Promise((r) => setTimeout(r, 150));
+          await new Promise((r) => setTimeout(r, 100));
           continue;
         }
 
         const frameFile = captureUnmirroredFrameFile();
         if (!frameFile) {
-          await new Promise((r) => setTimeout(r, 150));
+          await new Promise((r) => setTimeout(r, 100));
           continue;
         }
 
@@ -403,7 +413,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
         setCooldownSeconds(0);
         setLiveFrameCount((c) => c + 1);
-        await runWebcamInferenceCycle(
+        const { hadDetection } = await runWebcamInferenceCycle(
           frameFile,
           () => loopTokenRef.current === myToken,
           false
@@ -411,7 +421,14 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
         if (loopTokenRef.current !== myToken) break;
 
-        // Live 4 -> 3 -> 2 -> 1 second countdown
+        if (!hadDetection) {
+          // Empty/clear frame: keep PATH CLEAR silent and scan again in 500ms for instant object pickup
+          setLoopStatus("idle");
+          await new Promise((r) => setTimeout(r, 500));
+          continue;
+        }
+
+        // Real detection: run live 4 -> 3 -> 2 -> 1 second countdown
         setLoopStatus("cooldown");
         for (let sec = 4; sec >= 1; sec--) {
           if (loopTokenRef.current !== myToken) break;
