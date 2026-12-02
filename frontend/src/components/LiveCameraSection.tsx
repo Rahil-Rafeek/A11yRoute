@@ -17,23 +17,8 @@ import { RoutingLedgerPanel } from "./RoutingLedgerPanel";
 import { SpatialMiniRadar } from "./SpatialMiniRadar";
 
 type CameraInputMode = "webcam" | "upload";
-type CameraLoopStatus = "idle" | "scanning" | "speaking" | "paused";
+type CameraLoopStatus = "idle" | "scanning" | "speaking" | "cooldown" | "paused";
 type OverlayMode = "all" | "yolo" | "ocr" | "off";
-
-const CRITICAL_HAZARD_CLASSES = new Set([
-  "car",
-  "bus",
-  "truck",
-  "motorcycle",
-  "bicycle",
-  "stairs",
-  "curb",
-  "stop sign",
-]);
-
-const ROUTINE_VOICE_COOLDOWN_MS = 3000;
-const CRITICAL_DEDUPE_MS = 2500;
-const FAST_LOOP_CADENCE_MS = 400;
 
 interface LiveCameraSectionProps {
   metrics: SystemMetrics | null;
@@ -84,7 +69,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   const [streamReady, setStreamReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [loopStatus, setLoopStatus] = useState<CameraLoopStatus>("idle");
-  const [criticalOverride, setCriticalOverride] = useState<boolean>(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
   const [liveFrameCount, setLiveFrameCount] = useState(0);
 
   const [budgetTier, setBudgetTier] = useState<BudgetTier>("balanced");
@@ -116,13 +101,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
   const loopTokenRef = useRef(0);
   const reqTokenRef = useRef(0);
-  const lastSpokenRef = useRef<{
-    signature: string;
-    guidance: string;
-    atMs: number;
-    wasCritical: boolean;
-  }>({ signature: "", guidance: "", atMs: 0, wasCritical: false });
-  const isSpeakingCriticalRef = useRef(false);
+  const lastSpokenRef = useRef<{ text: string; atMs: number }>({ text: "", atMs: 0 });
 
   const autoSpeakRef = useRef(autoSpeak);
   autoSpeakRef.current = autoSpeak;
@@ -243,42 +222,45 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     };
   }, [inputMode]);
 
-  const speakNonBlocking = useCallback(
-    (text: string, options: { interrupt?: boolean; critical?: boolean } = {}) => {
+  const speakCompleteAsync = useCallback(
+    (text: string): Promise<void> => {
       const clean = sanitizeForSpeech(text);
-      if (!speechSupported || !clean) return;
-      if (options.interrupt) {
-        window.speechSynthesis.cancel();
-      } else if (window.speechSynthesis.speaking) {
-        return;
-      }
-
-      isSpeakingCriticalRef.current = Boolean(options.critical);
-      const utterance = new SpeechSynthesisUtterance(clean);
-      utterance.rate = 1.0;
-      utterance.onstart = () => {
+      if (!speechSupported || !clean) return Promise.resolve();
+      return new Promise((resolve) => {
+        const utterance = new SpeechSynthesisUtterance(clean);
+        utterance.rate = 1.0;
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          updateSpeakingState(false);
+          resolve();
+        };
+        utterance.onstart = () => updateSpeakingState(true);
+        utterance.onend = finish;
+        utterance.onerror = finish;
         updateSpeakingState(true);
-        if (options.critical) setCriticalOverride(true);
-      };
-      const handleDone = () => {
-        isSpeakingCriticalRef.current = false;
-        setCriticalOverride(false);
-        updateSpeakingState(false);
-      };
-      utterance.onend = handleDone;
-      utterance.onerror = handleDone;
-      updateSpeakingState(true);
-      if (options.critical) setCriticalOverride(true);
-      window.speechSynthesis.speak(utterance);
+        window.speechSynthesis.speak(utterance);
+        window.setTimeout(finish, 12000);
+      });
     },
     [speechSupported, updateSpeakingState]
   );
 
   const speakImmediate = useCallback(
     (text: string) => {
-      speakNonBlocking(text, { interrupt: true, critical: false });
+      const clean = sanitizeForSpeech(text);
+      if (!speechSupported || !clean) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(clean);
+      utterance.rate = 1.0;
+      utterance.onstart = () => updateSpeakingState(true);
+      utterance.onend = () => updateSpeakingState(false);
+      utterance.onerror = () => updateSpeakingState(false);
+      updateSpeakingState(true);
+      window.speechSynthesis.speak(utterance);
     },
-    [speakNonBlocking]
+    [speechSupported, updateSpeakingState]
   );
 
   const captureUnmirroredFrameFile = useCallback((): File | null => {
@@ -336,7 +318,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       frameFile: File,
       isValidCycle: () => boolean,
       forceSpeakImmediate = false
-    ): Promise<void> => {
+    ): Promise<{ hadDetection: boolean }> => {
       const reqToken = ++reqTokenRef.current;
       try {
         setLoopStatus("scanning");
@@ -348,100 +330,49 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         );
 
         if (!isValidCycle() || reqTokenRef.current !== reqToken) {
-          return;
+          return { hadDetection: false };
         }
 
-        const detections = result.vision_output?.detections || [];
-        const ocrLines = result.ocr_output?.lines || [];
-        const hasRealDetection = detections.length > 0 || ocrLines.length > 0;
-
-        const detSig = detections
-          .map((d) => d.label.trim().toLowerCase())
-          .sort()
-          .join(",");
-        const ocrSig = ocrLines
-          .map((l) => l.text.trim())
-          .slice(0, 2)
-          .join("|");
-        const signature = hasRealDetection ? `y:${detSig}|o:${ocrSig}` : "";
-
-        const isCriticalHazard =
-          result.risk.risk_level === "high" ||
-          result.risk.risk_level === "critical" ||
-          detections.some((d) =>
-            CRITICAL_HAZARD_CLASSES.has(d.label.trim().toLowerCase())
-          );
+        const detectedObjects = result.vision_output?.object_count ?? 0;
+        const detectedLines = result.ocr_output?.line_count ?? 0;
+        const hasRealDetection = detectedObjects > 0 || detectedLines > 0;
 
         const cleanGuidance = sanitizeForSpeech(formatHumanSpokenGuidance(result));
         const now = Date.now();
-        const elapsedSinceSpoken = now - lastSpokenRef.current.atMs;
-        const objectChanged = signature !== lastSpokenRef.current.signature;
-        const isSamePhraseBackToBack =
-          cleanGuidance === lastSpokenRef.current.guidance;
-
-        const triggerCriticalOverride =
+        const textChanged = cleanGuidance !== lastSpokenRef.current.text;
+        const tenSecsElapsed = now - lastSpokenRef.current.atMs >= 10000;
+        const shouldSpeak =
           hasRealDetection &&
           autoSpeakRef.current &&
           cleanGuidance.length > 0 &&
-          isCriticalHazard &&
-          (objectChanged || elapsedSinceSpoken >= CRITICAL_DEDUPE_MS);
+          (forceSpeakImmediate || textChanged || tenSecsElapsed);
 
-        const triggerRoutineVoice =
-          !triggerCriticalOverride &&
-          hasRealDetection &&
-          autoSpeakRef.current &&
-          cleanGuidance.length > 0 &&
-          (forceSpeakImmediate ||
-            (!isSpeakingCriticalRef.current &&
-              !isSamePhraseBackToBack &&
-              (objectChanged || elapsedSinceSpoken >= ROUTINE_VOICE_COOLDOWN_MS)));
-
-        // Flush DOM result synchronously BEFORE voice fires so Caution card & audio appear together
+        // Flush DOM result synchronously BEFORE speech starts so caution text & voice appear simultaneously
         flushSync(() => {
           setCameraResult(result);
           setIsSubmitting(false);
-          if (triggerCriticalOverride) {
-            setCriticalOverride(true);
+          if (shouldSpeak) {
             setLoopStatus("speaking");
-          } else if (triggerRoutineVoice) {
-            setLoopStatus("speaking");
-          } else if (!isCriticalHazard) {
-            setCriticalOverride(false);
           }
         });
         onTelemetryRef.current?.();
 
-        if (triggerCriticalOverride) {
-          lastSpokenRef.current = {
-            signature,
-            guidance: cleanGuidance,
-            atMs: now,
-            wasCritical: true,
-          };
-          speakNonBlocking(cleanGuidance, { interrupt: true, critical: true });
-        } else if (triggerRoutineVoice) {
-          lastSpokenRef.current = {
-            signature,
-            guidance: cleanGuidance,
-            atMs: now,
-            wasCritical: false,
-          };
-          speakNonBlocking(cleanGuidance, {
-            interrupt: forceSpeakImmediate || objectChanged,
-            critical: false,
-          });
-        } else if (!hasRealDetection) {
-          lastSpokenRef.current = {
-            ...lastSpokenRef.current,
-            signature: "",
-          };
+        if (shouldSpeak) {
+          lastSpokenRef.current = { text: cleanGuidance, atMs: now };
+          if (forceSpeakImmediate) {
+            speakImmediate(cleanGuidance);
+          } else {
+            await speakCompleteAsync(cleanGuidance);
+          }
         }
+        return { hadDetection: hasRealDetection };
       } catch (err) {
         if (isValidCycle() && reqTokenRef.current === reqToken) {
           setBackendError(
             err instanceof Error ? err.message : "Failed to analyze camera frame."
           );
         }
+        return { hadDetection: false };
       } finally {
         if (reqTokenRef.current === reqToken) {
           setIsSubmitting(false);
@@ -449,14 +380,14 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         }
       }
     },
-    [buildActivePayload, speakNonBlocking]
+    [buildActivePayload, speakCompleteAsync, speakImmediate]
   );
 
-  // Continuous Real-Time Vision Loop (~400ms cadence): never blocks camera on speech or cooldown
+  // Instant first scan (~300ms warm-up); silent 500ms re-scan on empty frames; speak + 4-3-2-1s countdown on real detections
   useEffect(() => {
     if (inputMode !== "webcam" || isPaused || !streamReady) {
       loopTokenRef.current += 1;
-      setCriticalOverride(false);
+      setCooldownSeconds(0);
       setLoopStatus(isPaused ? "paused" : "idle");
       return;
     }
@@ -480,15 +411,33 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
         if (loopTokenRef.current !== myToken) break;
 
+        setCooldownSeconds(0);
         setLiveFrameCount((c) => c + 1);
-        await runWebcamInferenceCycle(
+        const { hadDetection } = await runWebcamInferenceCycle(
           frameFile,
           () => loopTokenRef.current === myToken,
           false
         );
 
         if (loopTokenRef.current !== myToken) break;
-        await new Promise((r) => setTimeout(r, FAST_LOOP_CADENCE_MS));
+
+        if (!hadDetection) {
+          // Empty/clear frame: keep PATH CLEAR silent and scan again in 500ms for instant object pickup
+          setLoopStatus("idle");
+          await new Promise((r) => setTimeout(r, 500));
+          continue;
+        }
+
+        // Real detection: run live 4 -> 3 -> 2 -> 1 second countdown
+        setLoopStatus("cooldown");
+        for (let sec = 4; sec >= 1; sec--) {
+          if (loopTokenRef.current !== myToken) break;
+          setCooldownSeconds(sec);
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        if (loopTokenRef.current !== myToken) break;
+        setCooldownSeconds(0);
+        setLoopStatus("scanning");
       }
     };
 
@@ -496,7 +445,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
     return () => {
       loopTokenRef.current += 1;
-      setCriticalOverride(false);
+      setCooldownSeconds(0);
     };
   }, [
     inputMode,
@@ -512,12 +461,12 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       if (next) {
         loopTokenRef.current += 1;
         reqTokenRef.current += 1;
-        isSpeakingCriticalRef.current = false;
         if (speechSupported) window.speechSynthesis.cancel();
         updateSpeakingState(false);
-        setCriticalOverride(false);
+        setCooldownSeconds(0);
         setLoopStatus("paused");
       } else {
+        setCooldownSeconds(0);
         setLoopStatus("idle");
       }
       return next;
@@ -584,12 +533,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       onTelemetryRef.current?.();
 
       if (autoSpeakRef.current && cleanGuidance.length > 0) {
-        lastSpokenRef.current = {
-          signature: "upload",
-          guidance: cleanGuidance,
-          atMs: Date.now(),
-          wasCritical: false,
-        };
+        lastSpokenRef.current = { text: cleanGuidance, atMs: Date.now() };
         speakImmediate(cleanGuidance);
       }
     } catch (err) {
@@ -707,10 +651,14 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     statusBadge = isSubmitting ? "ANALYZING UPLOAD..." : "SYSTEM IMAGE LOADED";
   } else if (isPaused) {
     statusBadge = "PAUSED · PREVIEW LIVE";
-  } else if (criticalOverride) {
-    statusBadge = "CRITICAL OVERRIDE";
+  } else if (loopStatus === "scanning") {
+    statusBadge = "SCANNING...";
+  } else if (loopStatus === "speaking") {
+    statusBadge = "SPEAKING NOTICE";
+  } else if (loopStatus === "cooldown" && cooldownSeconds > 0) {
+    statusBadge = `NEXT SCAN IN ${cooldownSeconds}s...`;
   } else if (streamReady) {
-    statusBadge = `ACTIVE · REAL-TIME WATCH (${liveFrameCount})`;
+    statusBadge = `ACTIVE · ${liveFrameCount} FRAMES`;
   } else {
     statusBadge = "STARTING HD CAMERA...";
   }
@@ -750,8 +698,8 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
             </h3>
             <span
               className={`font-mono text-[11px] font-semibold uppercase ${
-                criticalOverride
-                  ? "text-rose-400"
+                loopStatus === "cooldown" && cooldownSeconds > 0
+                  ? "text-amber-400"
                   : isPaused
                     ? "text-amber-300"
                     : "text-emerald-400"
@@ -839,24 +787,16 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                   </div>
                 ) : (
                   <>
-                    <div
-                      className={`absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider backdrop-blur-md ${
-                        criticalOverride
-                          ? "border-rose-500/60 bg-rose-500/20 text-rose-200"
-                          : "border-white/10 bg-[#08090D]/90 text-slate-200"
-                      }`}
-                    >
+                    <div className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-[#08090D]/90 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-200 backdrop-blur-md">
                       <span
                         className={`inline-block h-2 w-2 rounded-full ${
                           isPaused
                             ? "bg-amber-400"
-                            : criticalOverride
-                              ? "animate-ping bg-rose-500"
-                              : loopStatus === "speaking"
-                                ? "animate-pulse bg-amber-400"
-                                : streamReady
-                                  ? "animate-pulse bg-emerald-400"
-                                  : "bg-emerald-500"
+                            : loopStatus === "speaking"
+                              ? "animate-pulse bg-amber-400"
+                              : loopStatus === "scanning"
+                                ? "animate-ping bg-emerald-400"
+                                : "bg-emerald-500"
                         }`}
                       />
                       <span>{statusBadge}</span>
