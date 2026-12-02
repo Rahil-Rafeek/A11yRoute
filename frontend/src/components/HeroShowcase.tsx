@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { SpatialHero3D, type SpatialSceneDescriptor } from "./SpatialHero3D";
 
-export type AppSection = "overview" | "router" | "benchmarks" | "architecture";
+export type AppSection =
+  | "overview"
+  | "live-camera"
+  | "test-scenarios"
+  | "benchmarks"
+  | "architecture";
 
 const HERO_3D_SCENES: SpatialSceneDescriptor[] = [
   {
@@ -127,10 +132,10 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <button
               type="button"
-              onClick={() => onNavigateSection("router")}
+              onClick={() => onNavigateSection("live-camera")}
               className="inline-flex items-center justify-center rounded-xl bg-emerald-500 px-6 py-3.5 font-sans text-sm font-semibold text-slate-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.98]"
             >
-              Try Live Interactive Router →
+              Try Live Camera →
             </button>
             <button
               type="button"
