@@ -24,7 +24,7 @@ def _route(req: TaskRequest):
     profile = profiler.profile(req)
     risk = risk_assessor.assess(req, profile)
     budget = budget_mgr.resolve(req)
-    return planner.plan(profile, risk, budget)
+    return planner.plan(profile, risk, budget, source=req.source)
 
 
 def test_different_inputs_produce_different_pathways() -> None:
@@ -94,4 +94,34 @@ def test_tight_budget_triggers_constrained_fallback() -> None:
     assert "vlm_contextual_reasoner" in constrained_plan.skipped_components
     assert constrained_plan.budget_status == BudgetStatus.CONSTRAINED_FALLBACK
     assert constrained_plan.pathway_id == "budget_constrained_lightweight"
+
+
+def test_webcam_source_schedules_dual_local_perception_when_budget_allows() -> None:
+    webcam_plan = _route(
+        TaskRequest(
+            task_description="Detect nearby objects in front of wearer",
+            modality=Modality.VIDEO_FRAME,
+            environment=EnvironmentType.OUTDOOR,
+            budget_tier=BudgetTier.BALANCED,
+            max_latency_ms=250,
+            source="webcam",
+        )
+    )
+    node_ids = [n.component_id for n in webcam_plan.nodes]
+    assert "yolov8n_detector" in node_ids
+    assert "paddleocr_reader" in node_ids
+
+    ultra_tight_plan = _route(
+        TaskRequest(
+            task_description="Detect nearby objects in front of wearer",
+            modality=Modality.VIDEO_FRAME,
+            environment=EnvironmentType.OUTDOOR,
+            budget_tier=BudgetTier.LOW,
+            max_latency_ms=150,
+            source="webcam",
+        )
+    )
+    ultra_ids = [n.component_id for n in ultra_tight_plan.nodes]
+    assert "yolov8n_detector" in ultra_ids
+    assert "paddleocr_reader" not in ultra_ids
 

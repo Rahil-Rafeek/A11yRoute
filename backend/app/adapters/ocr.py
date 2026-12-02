@@ -12,7 +12,7 @@ from PIL import Image, ImageEnhance
 from app.schemas.task import OcrLine, OcrOutput
 
 logger = logging.getLogger("a11yroute.adapters.ocr")
-MIN_OCR_LINE_CONFIDENCE = 0.65
+MIN_OCR_LINE_CONFIDENCE = 0.68
 
 
 class OcrReaderAdapter:
@@ -42,8 +42,8 @@ class OcrReaderAdapter:
     def read(self, image: Image.Image) -> OcrOutput:
         """Extract text lines, bounding boxes, and confidences from a PIL image."""
         rgb_image = image.convert("RGB") if image.mode != "RGB" else image
-        enhanced = ImageEnhance.Contrast(rgb_image).enhance(1.35)
-        enhanced = ImageEnhance.Sharpness(enhanced).enhance(1.4)
+        enhanced = ImageEnhance.Contrast(rgb_image).enhance(1.25)
+        enhanced = ImageEnhance.Sharpness(enhanced).enhance(1.3)
         bgr_array = cv2.cvtColor(np.array(enhanced), cv2.COLOR_RGB2BGR)
 
         ocr_engine, load_ms = self._get_engine()

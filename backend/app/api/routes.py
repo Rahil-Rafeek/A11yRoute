@@ -152,6 +152,7 @@ async def route_task_with_image(
     low_light: bool = Form(default=False),
     motion_blur: bool = Form(default=False),
     high_clutter: bool = Form(default=False),
+    source: Optional[str] = Form(default=None),
     image: Optional[UploadFile] = File(default=None),
 ) -> TaskExecutionResponse:
     """Profile, route, and execute an assistive task with an optional uploaded image."""
@@ -173,6 +174,7 @@ async def route_task_with_image(
         budget_tier=budget_tier,
         max_latency_ms=max_latency_ms,
         max_cost_units=max_cost_units,
+        source=source,
         image_metadata=ImageMetadata(
             width=loaded_image.width if loaded_image is not None else None,
             height=loaded_image.height if loaded_image is not None else None,

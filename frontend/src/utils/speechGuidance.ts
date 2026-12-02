@@ -13,21 +13,24 @@ export const HAZARD_LABELS = new Set([
 
 function isReadableOcrToken(raw: string): boolean {
   const cleaned = raw.trim();
-  if (!cleaned || cleaned.length > 24) return false;
+  if (cleaned.length < 2 || cleaned.length > 80) return false;
   if (/^\d{1,4}[a-zA-Z]{0,3}$/.test(cleaned)) return true;
-  if (/[bcdfghjklmnpqrstvwxyz]{5,}/i.test(cleaned)) return false;
-  if (/[^a-zA-Z0-9\s.,:/\-']/.test(cleaned)) return false;
+  if (/[bcdfghjklmnpqrstvwxyz]{6,}/i.test(cleaned)) return false;
+  if (/[^a-zA-Z0-9\s.,:/\-'&()%+]/.test(cleaned)) return false;
   const words = cleaned.split(/\s+/).filter(Boolean);
   if (words.length === 0) return false;
-  return words.every((w) => w.length <= 14 && (/[aeiouy]/i.test(w) || /^\d+$/.test(w)));
+  const readableWords = words.filter(
+    (w) => w.length <= 18 && (/[aeiouy]/i.test(w) || /\d/.test(w) || w.length <= 4)
+  );
+  return readableWords.length >= Math.ceil(words.length * 0.6);
 }
 
 function extractCleanOcr(ocr?: OcrOutput | null): string[] {
   if (!ocr || !ocr.lines || ocr.lines.length === 0) return [];
   return ocr.lines
-    .filter((l) => l.confidence >= 0.55 && isReadableOcrToken(l.text))
+    .filter((l) => l.confidence >= 0.68 && isReadableOcrToken(l.text))
     .map((l) => l.text.trim())
-    .slice(0, 3);
+    .slice(0, 4);
 }
 
 function humanizeLabel(label: string, count: number): string {

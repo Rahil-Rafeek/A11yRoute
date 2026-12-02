@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import type {
   PlanNode,
   StageExecutionResult,
@@ -96,10 +96,6 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
   result,
   isSubmitting,
 }) => {
-  const [showDeveloperTrace, setShowDeveloperTrace] = useState(false);
-  const [expandedStageId, setExpandedStageId] = useState<string | null>(null);
-  const [copiedOcr, setCopiedOcr] = useState(false);
-
   const nodeMap = new Map<string, PlanNode>(
     (result?.plan.nodes || []).map((n) => [n.component_id, n])
   );
@@ -114,20 +110,9 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
     result?.risk.risk_level === "high" ||
     result?.risk.risk_level === "critical";
 
-  const handleCopyOcr = async () => {
-    if (!result?.ocr_output?.full_text) return;
-    try {
-      await navigator.clipboard.writeText(result.ocr_output.full_text);
-      setCopiedOcr(true);
-      setTimeout(() => setCopiedOcr(false), 1800);
-    } catch {
-      // Ignore clipboard failures
-    }
-  };
-
   return (
-    <div className="flex h-full flex-col justify-between">
-      <div>
+    <div className="flex min-h-0 flex-1 flex-col justify-between gap-4">
+      <div className="min-w-0">
         <div className="mb-3 flex items-center justify-between">
           <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-400">
             Execution Nodes
@@ -207,19 +192,19 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
             return (
               <div
                 key={spec.id}
-                className={`rounded-xl border p-3.5 transition-all duration-300 ${cardClasses}`}
+                className={`min-w-0 break-words rounded-xl border p-3.5 transition-all duration-300 ${cardClasses}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-sans text-sm font-semibold text-white">
+                  <div className="min-w-0 font-sans text-sm font-semibold text-white">
                     {spec.stepTitle}
                   </div>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${pillClasses}`}
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${pillClasses}`}
                   >
                     {pillText}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-slate-400">{detailLine}</p>
+                <p className="mt-1 break-words text-xs text-slate-400">{detailLine}</p>
               </div>
             );
           })}
@@ -227,7 +212,7 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
 
         {/* Plain-English Summary Box */}
         <div
-          className={`mt-4 rounded-xl border p-4 ${
+          className={`mt-4 min-w-0 break-words rounded-xl border p-4 ${
             isEscalatedOrBlocked
               ? "border-rose-500/30 bg-rose-500/10"
               : "border-emerald-500/30 bg-emerald-500/10"
@@ -240,7 +225,7 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
           >
             Why A11yRoute Chose This Path
           </div>
-          <p className="font-sans text-sm leading-relaxed text-white">
+          <p className="break-words font-sans text-sm leading-relaxed text-white">
             {isSubmitting
               ? "Profiling complexity and evaluating confidence gates..."
               : result
@@ -250,125 +235,16 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
         </div>
       </div>
 
-      {/* Prominent Touchable Pill Button -> Slide-Down Telemetry Drawer */}
-      <div className="mt-5 border-t border-white/[0.08] pt-4">
-        <button
-          type="button"
-          onClick={() => setShowDeveloperTrace((v) => !v)}
-          aria-expanded={showDeveloperTrace}
-          className="flex w-full items-center justify-between rounded-full border border-white/15 bg-white/5 px-4 py-2 font-mono text-xs font-medium text-white transition-all duration-150 hover:border-white/25 hover:bg-white/10 active:scale-[0.98]"
-        >
-          <span>Inspect Execution Trace &amp; JSON</span>
-          <span className="text-emerald-400">
-            {showDeveloperTrace ? "Close ▲" : "Open ▼"}
-          </span>
-        </button>
-
-        {showDeveloperTrace && (
-          <div className="animate-fade-slide-up mt-3 space-y-3 rounded-xl border border-white/[0.08] bg-[#08090D] p-3.5 text-xs">
-            {!result ? (
-              <p className="font-mono text-[11px] text-slate-400">
-                No execution trace recorded yet. Run a scenario first.
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2 font-mono text-[11px] text-slate-400">
-                  <span>PATHWAY: {result.plan.pathway_id}</span>
-                  <span className="text-emerald-400">
-                    {result.actual_total_latency_ms.toFixed(1)} ms total
-                  </span>
-                </div>
-
-                {/* Routing Graph Edges */}
-                {result.plan.edges.length > 0 && (
-                  <div className="border-b border-white/[0.08] pb-2.5">
-                    <div className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                      Graph Edges
-                    </div>
-                    <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
-                      {result.plan.edges.map((edge, idx) => (
-                        <span
-                          key={idx}
-                          className="rounded-lg border border-white/10 bg-[#11131A] px-2 py-0.5 text-slate-300"
-                        >
-                          {edge.source} → {edge.target}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="divide-y divide-white/[0.06]">
-                  {result.execution_stages.map((stage) => {
-                    const isOpen = expandedStageId === stage.component_id;
-                    return (
-                      <div key={stage.component_id} className="py-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedStageId((prev) =>
-                              prev === stage.component_id ? null : stage.component_id
-                            )
-                          }
-                          className="flex w-full items-center justify-between gap-2 text-left font-mono text-[11px] transition active:scale-[0.99]"
-                        >
-                          <span className="font-medium text-white">
-                            {stage.component_id}
-                          </span>
-                          <span className="text-slate-400">
-                            {stage.status} · {stage.measured_ms.toFixed(1)}ms{" "}
-                            <span className="text-emerald-400">
-                              {isOpen ? "[−]" : "[+]"}
-                            </span>
-                          </span>
-                        </button>
-                        {isOpen && (
-                          <div className="mt-2 space-y-2">
-                            <p className="text-xs text-slate-400">{stage.detail}</p>
-                            {stage.output && (
-                              <pre className="max-h-44 overflow-auto rounded-lg border border-white/[0.08] bg-[#11131A] p-2.5 font-mono text-[10px] text-slate-200">
-                                {JSON.stringify(stage.output, null, 2)}
-                              </pre>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {result.ocr_output && (
-                  <div className="border-t border-white/[0.08] pt-2">
-                    <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase text-amber-400">
-                      <span>OCR Lines ({result.ocr_output.line_count})</span>
-                      {result.ocr_output.full_text && (
-                        <button
-                          type="button"
-                          onClick={handleCopyOcr}
-                          className="underline hover:text-white"
-                        >
-                          {copiedOcr ? "Copied" : "Copy Text"}
-                        </button>
-                      )}
-                    </div>
-                    <p className="font-mono text-[11px] text-slate-300">
-                      {result.ocr_output.full_text || "No readable lines."}
-                    </p>
-                  </div>
-                )}
-
-                <details className="border-t border-white/[0.08] pt-2">
-                  <summary className="cursor-pointer font-mono text-[10px] uppercase text-emerald-400">
-                    Raw Response JSON
-                  </summary>
-                  <pre className="mt-2 max-h-52 overflow-auto rounded-lg border border-white/[0.08] bg-[#11131A] p-2.5 font-mono text-[10px] text-slate-200">
-                    {JSON.stringify(result, null, 2)}
-                  </pre>
-                </details>
-              </>
-            )}
-          </div>
-        )}
+      {/* Compact Pathway Verification Summary Footer */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3 font-mono text-[11px] text-slate-400">
+        <span className="truncate">
+          {result ? `Path: ${result.plan.pathway_id}` : "Path: awaiting execution"}
+        </span>
+        <span className="shrink-0 text-emerald-400">
+          {result
+            ? `${result.plan.nodes.length} nodes · ${result.actual_total_latency_ms.toFixed(0)} ms`
+            : "5-Model Registry"}
+        </span>
       </div>
     </div>
   );

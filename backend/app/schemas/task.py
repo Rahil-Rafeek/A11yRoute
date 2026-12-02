@@ -108,6 +108,10 @@ class TaskRequest(BaseModel):
         le=100.0,
         description="Optional explicit computational cost ceiling.",
     )
+    source: Optional[str] = Field(
+        default=None,
+        description="Origin of the visual frame ('static' | 'webcam')",
+    )
     image_metadata: Optional[ImageMetadata] = None
 
 

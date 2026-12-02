@@ -76,7 +76,12 @@ class OrchestrationEngine:
         profile = self.profiler.profile(effective_request)
         risk = self.risk_assessor.assess(effective_request, profile)
         budget = self.budget_manager.resolve(effective_request)
-        initial_plan = self.planner.plan(profile=profile, risk=risk, budget=budget)
+        initial_plan = self.planner.plan(
+            profile=profile,
+            risk=risk,
+            budget=budget,
+            source=effective_request.source,
+        )
 
         bundle = self.execution_engine.execute_plan(
             request=effective_request,
@@ -197,8 +202,12 @@ class OrchestrationEngine:
         parts: List[str] = []
         warnings: List[str] = list(bundle.extra_warnings)
 
+        has_vision = bundle.vision_output is not None and bundle.vision_output.object_count > 0
+        has_ocr = bundle.ocr_output is not None and bundle.ocr_output.line_count > 0
+        is_webcam = request.source == "webcam"
+
         if bundle.vision_output is not None:
-            if bundle.vision_output.object_count > 0:
+            if has_vision:
                 counts = Counter(d.label for d in bundle.vision_output.detections)
                 top_conf = max(d.confidence for d in bundle.vision_output.detections)
                 items = [
@@ -209,16 +218,16 @@ class OrchestrationEngine:
                     f"Fast-path object scan detected {', '.join(items)} "
                     f"(top confidence {int(round(top_conf * 100))}%)."
                 )
-            else:
+            elif not (is_webcam and has_ocr):
                 parts.append("Object detector found 0 recognizable COCO objects in frame.")
 
         if bundle.ocr_output is not None:
-            if bundle.ocr_output.line_count > 0:
+            if has_ocr:
                 compact = " | ".join(l.text for l in bundle.ocr_output.lines[:5] if l.text)
                 parts.append(
                     f"Fast-path OCR extracted {bundle.ocr_output.line_count} line(s): \"{compact}\"."
                 )
-            else:
+            elif not (is_webcam and has_vision):
                 parts.append("OCR reader found 0 readable text lines in frame.")
 
         if image is None and not parts:

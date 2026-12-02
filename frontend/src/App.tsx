@@ -12,7 +12,6 @@ import {
   type PlateMode,
   type WebcamLoopPhase,
 } from "./components/OpticalSpecimenViewport";
-import { QuickTryDock } from "./components/QuickTryDock";
 import { RoutingLedgerPanel } from "./components/RoutingLedgerPanel";
 import {
   JUDGE_SCENARIOS,
@@ -90,6 +89,7 @@ export function App() {
       if (!speechSupported || !text) return;
       const spokenText =
         warnings.length > 0 ? `${text} ${warnings[0]}` : text;
+      window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(spokenText);
       utterance.rate = 1.0;
       utterance.onend = () => setIsSpeaking(false);
@@ -258,9 +258,13 @@ export function App() {
       try {
         setIsSubmitting(true);
         setError(null);
+        const requestPayload: TaskRequestPayload = {
+          ...payload,
+          source: payload.source || "static",
+        };
         const result = fileToSend
-          ? await api.routeTaskWithImage(payload, fileToSend)
-          : await api.routeTask(payload);
+          ? await api.routeTaskWithImage(requestPayload, fileToSend)
+          : await api.routeTask(requestPayload);
         if (activeRequestTokenRef.current !== reqToken) return;
         setCurrentResult(result);
 
@@ -298,12 +302,45 @@ export function App() {
     [speakText]
   );
 
+  const handleUploadCustomFile = useCallback(
+    async (file: File) => {
+      setWebcamPaused(true);
+      setPlateMode("static");
+      setWebcamPhase("idle");
+      setActiveScenarioId("");
+
+      const lowerName = file.name.toLowerCase();
+      const hasValidExt = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+      if (!hasValidExt && !file.type.startsWith("image/")) {
+        setImageError("Unsupported file format. Use .jpg, .jpeg, .png, or .webp.");
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        setImageError("Image exceeds 10 MB size limit.");
+        return;
+      }
+
+      handleSelectImage(file);
+      const customPayload: TaskRequestPayload = {
+        ...taskPayloadRef.current,
+        modality:
+          taskPayloadRef.current.modality === "text"
+            ? "image"
+            : taskPayloadRef.current.modality,
+        source: "static",
+      };
+      setTaskPayload(customPayload);
+      await executeRouteRequest(customPayload, file);
+    },
+    [handleSelectImage, executeRouteRequest]
+  );
+
   const handleSubmitForm = async (payload: TaskRequestPayload) => {
     if (plateMode === "webcam" && manualSnapRef.current) {
       manualSnapRef.current();
       return;
     }
-    await executeRouteRequest(payload, imageFile);
+    await executeRouteRequest({ ...payload, source: "static" }, imageFile);
   };
 
   const handleChangePlateMode = useCallback((mode: PlateMode) => {
@@ -352,6 +389,7 @@ export function App() {
 
       const nextPayload: TaskRequestPayload = {
         ...scenario.payload,
+        source: "static",
         image_metadata: {
           low_light: Boolean(scenario.payload.image_metadata?.low_light),
           motion_blur: Boolean(scenario.payload.image_metadata?.motion_blur),
@@ -373,10 +411,12 @@ export function App() {
         setWebcamPhase("scanning");
         setIsSubmitting(true);
         setError(null);
-        const result = await api.routeTaskWithImage(
-          taskPayloadRef.current,
-          webcamFile
-        );
+        const webcamPayload: TaskRequestPayload = {
+          ...taskPayloadRef.current,
+          modality: "video_frame",
+          source: "webcam",
+        };
+        const result = await api.routeTaskWithImage(webcamPayload, webcamFile);
 
         // Guard: do not overwrite UI or speak if paused/cancelled or user ran a scenario mid-flight
         if (!isCycleStillValid() || activeRequestTokenRef.current !== reqToken) {
@@ -394,12 +434,12 @@ export function App() {
         const spokenGuidance = formatHumanSpokenGuidance(result).trim();
         const now = Date.now();
         const textChanged = spokenGuidance !== lastSpokenSentenceRef.current.text;
-        const eightSecsPassed = now - lastSpokenSentenceRef.current.atMs > 8000;
+        const tenSecsPassed = now - lastSpokenSentenceRef.current.atMs >= 10000;
 
         if (
           autoSpeakRef.current &&
           spokenGuidance.length > 0 &&
-          (textChanged || eightSecsPassed)
+          (textChanged || tenSecsPassed)
         ) {
           lastSpokenSentenceRef.current = { text: spokenGuidance, atMs: now };
           setWebcamPhase("speaking");
@@ -546,7 +586,7 @@ export function App() {
           {activeSection === "router" && (
             <section
               aria-labelledby="live-router-heading"
-              className="mx-auto max-w-7xl px-4 pb-24 pt-10 sm:px-6 lg:px-8"
+              className="mx-auto max-w-7xl px-4 pb-16 pt-10 sm:px-6 lg:px-8"
             >
               <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
                 <div>
@@ -572,7 +612,7 @@ export function App() {
 
               <div className="perspective-[1200px] grid grid-cols-1 gap-6 lg:grid-cols-12">
                 {/* Column 1: Camera & Scenario Input */}
-                <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
+                <div className="spatial-card-3d flex min-w-0 flex-col rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
                   <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
                       1. Camera &amp; Scenario Input
@@ -591,7 +631,7 @@ export function App() {
                     webcamPhase={webcamPhase}
                     onChangePlateMode={handleChangePlateMode}
                     onTogglePaused={handleToggleWebcamPause}
-                    onSelectFile={handleSelectImage}
+                    onUploadCustomFile={handleUploadCustomFile}
                     onCaptureWebcamFrame={handleCaptureWebcamFrame}
                     onCooldownStateChange={handleCooldownStateChange}
                     registerManualSnap={registerManualSnap}
@@ -611,7 +651,7 @@ export function App() {
                 </div>
 
                 {/* Column 2: Adaptive Decision Flow */}
-                <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
+                <div className="spatial-card-3d flex min-w-0 flex-col rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
                   <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
                       2. Adaptive Decision Flow
@@ -623,7 +663,7 @@ export function App() {
                 </div>
 
                 {/* Column 3: Spoken Guidance & Savings */}
-                <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
+                <div className="spatial-card-3d flex min-w-0 flex-col rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
                   <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
                     <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
                       3. Spoken Guidance &amp; Savings
@@ -660,20 +700,6 @@ export function App() {
                   Continue to Benchmark Proof →
                 </button>
               </div>
-
-              {/* Floating Quick-Try Bottom-Center Glass Dock */}
-              <QuickTryDock
-                activeScenarioId={activeScenarioId}
-                isSubmitting={isSubmitting}
-                isWebcamMode={plateMode === "webcam"}
-                isSpeaking={isSpeaking}
-                canSpeak={Boolean(speechSupported && humanGuidance)}
-                onRunScenario={handleRunScenario}
-                onToggleWebcam={() =>
-                  handleChangePlateMode(plateMode === "webcam" ? "static" : "webcam")
-                }
-                onToggleSpeak={handleToggleSpeech}
-              />
             </section>
           )}
 

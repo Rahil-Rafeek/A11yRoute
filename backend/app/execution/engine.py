@@ -391,6 +391,18 @@ class ExecutionEngine:
         reasons: List[str] = []
         codes: List[str] = []
 
+        is_webcam = request.source == "webcam"
+        has_webcam_objects = (
+            vision_output is not None
+            and vision_output.object_count > 0
+            and max(d.confidence for d in vision_output.detections) >= VISION_CONFIDENCE_THRESHOLD
+        )
+        has_webcam_text = (
+            ocr_output is not None
+            and ocr_output.line_count > 0
+            and (ocr_output.avg_confidence or 0.0) >= OCR_CONFIDENCE_THRESHOLD
+        )
+
         # Rule A: low_vision_confidence
         wants_vision = (
             "object_detection" in profile.required_capabilities
@@ -403,10 +415,11 @@ class ExecutionEngine:
         )
         if wants_vision and vision_output is not None:
             if vision_output.object_count == 0:
-                codes.append("low_vision_confidence")
-                reasons.append(
-                    "low_vision_confidence: YOLOv8n detected 0 objects in visual frame"
-                )
+                if not (is_webcam and has_webcam_text):
+                    codes.append("low_vision_confidence")
+                    reasons.append(
+                        "low_vision_confidence: YOLOv8n detected 0 objects in visual frame"
+                    )
             else:
                 max_conf = max(d.confidence for d in vision_output.detections)
                 if max_conf < VISION_CONFIDENCE_THRESHOLD:
@@ -423,10 +436,11 @@ class ExecutionEngine:
         )
         if wants_ocr and ocr_output is not None:
             if ocr_output.line_count == 0:
-                codes.append("low_ocr_confidence")
-                reasons.append(
-                    "low_ocr_confidence: PP-OCR extracted 0 readable text lines"
-                )
+                if not (is_webcam and has_webcam_objects):
+                    codes.append("low_ocr_confidence")
+                    reasons.append(
+                        "low_ocr_confidence: PP-OCR extracted 0 readable text lines"
+                    )
             elif (ocr_output.avg_confidence or 0.0) < OCR_CONFIDENCE_THRESHOLD:
                 avg_c = ocr_output.avg_confidence or 0.0
                 codes.append("low_ocr_confidence")

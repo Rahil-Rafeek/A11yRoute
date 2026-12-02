@@ -262,23 +262,25 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
 
   const nodeStyle = (step: StageDetailView, idx: number) => {
     const baseHover =
-      "cursor-pointer transition-all duration-150 hover:border-emerald-400/60 hover:-translate-y-0.5 active:scale-[0.98]";
+      "cursor-pointer transition-all duration-500 ease-out [transform-style:preserve-3d] hover:border-emerald-400/60 hover:[transform:translateY(-3px)_translateZ(10px)] active:scale-[0.98]";
     const selectedRing =
-      selectedStageId === step.id ? "ring-2 ring-emerald-400/70 ring-offset-2 ring-offset-[#11131A]" : "";
+      selectedStageId === step.id
+        ? "ring-2 ring-emerald-400/70 ring-offset-2 ring-offset-[#11131A] [transform:translateY(-2px)_translateZ(12px)]"
+        : "";
 
     if (idx >= litCount && (isSubmitting || result)) {
-      return `${baseHover} ${selectedRing} border-white/[0.06] bg-[#08090D] text-slate-500 opacity-55`;
+      return `${baseHover} ${selectedRing} border-white/[0.06] bg-[#08090D] text-slate-500 opacity-55 [transform:translateZ(-4px)]`;
     }
 
     switch (step.state) {
       case "active":
-        return `${baseHover} ${selectedRing} border-emerald-400/70 bg-emerald-500/20 text-emerald-300`;
+        return `${baseHover} ${selectedRing} border-emerald-400/70 bg-emerald-500/20 text-emerald-300 shadow-[0_8px_22px_-8px_rgba(16,185,129,0.45)]`;
       case "emerald":
-        return `${baseHover} ${selectedRing} border-emerald-500/45 bg-emerald-500/10 text-emerald-300`;
+        return `${baseHover} ${selectedRing} border-emerald-500/45 bg-emerald-500/10 text-emerald-300 shadow-[0_6px_18px_-8px_rgba(16,185,129,0.35)]`;
       case "amber":
-        return `${baseHover} ${selectedRing} border-amber-500/45 bg-amber-500/10 text-amber-300`;
+        return `${baseHover} ${selectedRing} border-amber-500/45 bg-amber-500/10 text-amber-300 shadow-[0_6px_18px_-8px_rgba(245,158,11,0.35)]`;
       case "coral":
-        return `${baseHover} ${selectedRing} border-rose-500/45 bg-rose-500/15 text-rose-300`;
+        return `${baseHover} ${selectedRing} border-rose-500/45 bg-rose-500/15 text-rose-300 shadow-[0_6px_18px_-8px_rgba(244,63,94,0.35)]`;
       default:
         return `${baseHover} ${selectedRing} border-white/[0.08] bg-[#08090D] text-slate-400`;
     }
@@ -324,7 +326,7 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
                 setSelectedStageId((prev) => (prev === step.id ? null : step.id))
               }
               aria-expanded={selectedStageId === step.id}
-              className={`flex-1 rounded-xl border px-3 py-2.5 text-left ${nodeStyle(
+              className={`min-w-0 flex-1 rounded-xl border px-3 py-2.5 text-left ${nodeStyle(
                 step,
                 idx
               )}`}
@@ -382,7 +384,7 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
         <div
           role="region"
           aria-label={`${activeStage.label} stage details`}
-          className="animate-fade-slide-up mt-4 rounded-xl border border-emerald-500/30 bg-[#08090D] p-4 shadow-xl"
+          className="animate-fade-slide-up mt-4 rounded-xl border border-emerald-500/30 bg-[#08090D] p-4 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.75)] transition-all duration-500 ease-out"
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
             <div className="flex items-center gap-2.5">
@@ -403,34 +405,34 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
           </div>
 
           <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
-            <div>
+            <div className="min-w-0 break-words">
               <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
                 Exact Inputs
               </div>
-              <p className="mt-1 leading-relaxed text-slate-200">
+              <p className="mt-1 break-words leading-relaxed text-slate-200">
                 {activeStage.inputsSummary}
               </p>
             </div>
 
-            <div>
+            <div className="min-w-0 break-words">
               <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
                 Decision Rule
               </div>
-              <p className="mt-1 leading-relaxed text-slate-200">
+              <p className="mt-1 break-words leading-relaxed text-slate-200">
                 {activeStage.decisionRule}
               </p>
             </div>
 
-            <div>
+            <div className="min-w-0 break-words">
               <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
                 Confidence / Gate
               </div>
-              <p className="mt-1 font-mono font-semibold text-emerald-400">
+              <p className="mt-1 break-words font-mono font-semibold text-emerald-400">
                 {activeStage.confidenceLabel}
               </p>
             </div>
 
-            <div>
+            <div className="min-w-0 break-words">
               <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
                 Latency Contribution
               </div>

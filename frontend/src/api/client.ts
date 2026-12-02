@@ -71,6 +71,9 @@ export const api = {
     if (payload.max_cost_units !== undefined) {
       formData.append("max_cost_units", String(payload.max_cost_units));
     }
+    if (payload.source) {
+      formData.append("source", payload.source);
+    }
     if (payload.image_metadata) {
       formData.append("low_light", String(payload.image_metadata.low_light));
       formData.append("motion_blur", String(payload.image_metadata.motion_blur));

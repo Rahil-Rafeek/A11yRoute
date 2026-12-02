@@ -75,10 +75,10 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
   const adaptiveHourlyUsd = (ALWAYS_CLOUD_HOURLY_USD * costRatio).toFixed(2);
 
   return (
-    <div className="flex h-full flex-col justify-between space-y-5">
+    <div className="flex min-h-0 flex-1 flex-col justify-between gap-4">
       {/* Spoken Audio Guidance Box */}
       <div
-        className={`rounded-xl border p-5 ${
+        className={`min-w-0 break-words rounded-xl border p-5 ${
           hasHazardAlert
             ? "border-rose-500/35 bg-rose-500/10"
             : "border-white/[0.08] bg-[#08090D]"
@@ -135,7 +135,7 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
         </div>
 
         <p
-          className={`font-sans text-xl font-medium leading-relaxed text-white ${
+          className={`break-words font-sans text-lg font-medium leading-relaxed text-white sm:text-xl ${
             isSubmitting ? "animate-pulse-line" : ""
           }`}
         >
@@ -143,7 +143,7 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
         </p>
 
         {result?.ocr_output?.full_text && (
-          <p className="mt-3 truncate font-mono text-[11px] text-slate-400">
+          <p className="mt-3 break-words font-mono text-[11px] leading-relaxed text-slate-400">
             Detected OCR text: {result.ocr_output.full_text}
           </p>
         )}
@@ -151,7 +151,7 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
         {result?.safety_warnings && result.safety_warnings.length > 0 && (
           <div className="mt-4 space-y-1 border-t border-rose-500/30 pt-3">
             {result.safety_warnings.map((warn, i) => (
-              <p key={i} className="font-mono text-xs text-rose-300">
+              <p key={i} className="break-words font-mono text-xs text-rose-300">
                 [Warning] {warn}
               </p>
             ))}
@@ -160,8 +160,8 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
       </div>
 
       {/* Two Clean Metric Boxes */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-white/[0.08] bg-[#08090D] p-4">
+      <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-4">
           <div className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
             Response Speed
           </div>
@@ -182,7 +182,7 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
           </p>
         </div>
 
-        <div className="rounded-xl border border-white/[0.08] bg-[#08090D] p-4">
+        <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-4">
           <div className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
             Battery / Cost Saved
           </div>

@@ -28,6 +28,7 @@ export interface TaskRequestPayload {
   budget_tier: BudgetTier;
   max_latency_ms?: number;
   max_cost_units?: number;
+  source?: "static" | "webcam";
   image_metadata?: ImageMetadata;
 }
 

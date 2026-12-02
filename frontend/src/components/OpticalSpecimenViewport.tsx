@@ -17,7 +17,7 @@ interface OpticalSpecimenViewportProps {
   webcamPhase: WebcamLoopPhase;
   onChangePlateMode: (mode: PlateMode) => void;
   onTogglePaused: () => void;
-  onSelectFile: (file: File | null) => void;
+  onUploadCustomFile: (file: File) => void;
   onCaptureWebcamFrame: (
     file: File,
     isCycleStillValid: () => boolean
@@ -47,7 +47,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
   webcamPhase,
   onChangePlateMode,
   onTogglePaused,
-  onSelectFile,
+  onUploadCustomFile,
   onCaptureWebcamFrame,
   onCooldownStateChange,
   registerManualSnap,
@@ -159,7 +159,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
   // Draw un-mirrored native HD pixels onto capture canvas at 0.92 JPEG quality
   const captureUnmirroredFrameFile = useCallback((): File | null => {
     const video = videoRef.current;
-    if (!video || video.readyState < 2 || video.videoWidth <= 0) {
+    if (!video || video.readyState < 3 || video.videoWidth < 320) {
       return null;
     }
     if (!canvasRef.current) {
@@ -212,7 +212,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
     const runSequentialCycle = async () => {
       while (loopTokenRef.current === myToken) {
         const video = videoRef.current;
-        if (!video || video.readyState < 2 || video.videoWidth <= 0) {
+        if (!video || video.readyState < 3 || video.videoWidth < 320) {
           await new Promise((r) => setTimeout(r, 150));
           continue;
         }
@@ -235,7 +235,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
 
         setInCooldown(true);
         onCooldownRef.current?.(true);
-        await new Promise((r) => setTimeout(r, 2000));
+        await new Promise((r) => setTimeout(r, 4000));
         if (loopTokenRef.current !== myToken) break;
         setInCooldown(false);
         onCooldownRef.current?.(false);
@@ -251,13 +251,20 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
     };
   }, [plateMode, isPaused, streamReady, captureUnmirroredFrameFile]);
 
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      onUploadCustomFile(file);
+    }
+    e.target.value = "";
+  };
+
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
     const file = e.dataTransfer.files?.[0];
     if (file) {
-      onChangePlateMode("static");
-      onSelectFile(file);
+      onUploadCustomFile(file);
     }
   };
 
@@ -288,7 +295,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
   } else if (webcamPhase === "speaking") {
     statusLabel = "SPEAKING";
   } else if (inCooldown || webcamPhase === "cooldown") {
-    statusLabel = "COOLDOWN · NEXT SCAN IN 2S";
+    statusLabel = "COOLDOWN · NEXT SCAN IN 4S";
   } else if (streamReady) {
     statusLabel = `ACTIVE · ${liveFrameCount} FRAMES`;
   } else {
@@ -308,7 +315,13 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
             role="tab"
             type="button"
             aria-selected={plateMode === "static"}
-            onClick={() => onChangePlateMode("static")}
+            onClick={() => {
+              if (plateMode === "static") {
+                fileInputRef.current?.click();
+              } else {
+                onChangePlateMode("static");
+              }
+            }}
             className={`rounded-lg px-3 py-1.5 font-sans text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
               plateMode === "static"
                 ? "bg-emerald-500 text-slate-950"
@@ -332,27 +345,22 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
           </button>
         </div>
 
-        {plateMode === "static" && (
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-sans text-xs font-medium text-slate-200 transition-all duration-150 hover:border-white/25 hover:bg-white/10 active:scale-[0.98]"
-          >
-            {imageFile ? "Change Image" : "Browse File"}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 font-sans text-xs font-medium text-slate-200 transition-all duration-150 hover:border-white/25 hover:bg-white/10 active:scale-[0.98]"
+        >
+          {imageFile ? "Change Image" : "Upload Image"}
+        </button>
       </div>
 
       <input
         ref={fileInputRef}
         id="specimen-upload-input"
         type="file"
-        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-        onChange={(e) => {
-          onChangePlateMode("static");
-          onSelectFile(e.target.files?.[0] ?? null);
-        }}
-        className="sr-only"
+        accept="image/*"
+        onChange={handleFileUpload}
+        className="hidden"
       />
 
       {/* Camera / Static Image Preview Frame */}
@@ -460,6 +468,28 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
                             >
                               {labelText}
                             </text>
+                          </g>
+                        );
+                      })}
+
+                    {(overlayMode === "all" || overlayMode === "ocr") &&
+                      ocrBoxes.map((line, idx) => {
+                        const [x1, y1, x2, y2] = line.bbox;
+                        const bw = Math.max(2, x2 - x1);
+                        const bh = Math.max(2, y2 - y1);
+                        const drawX1 = Math.max(0, svgW - x2);
+                        return (
+                          <g key={`cam-ocr-${idx}`}>
+                            <rect
+                              x={drawX1}
+                              y={y1}
+                              width={bw}
+                              height={bh}
+                              rx="3"
+                              fill="rgba(245, 158, 11, 0.16)"
+                              stroke="#F59E0B"
+                              strokeWidth={Math.max(2, svgW * 0.003)}
+                            />
                           </g>
                         );
                       })}
@@ -572,7 +602,7 @@ export const OpticalSpecimenViewport: React.FC<OpticalSpecimenViewportProps> = (
               onClick={() => fileInputRef.current?.click()}
               className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.98]"
             >
-              Choose Image
+              Upload Image
             </button>
           </div>
         )}

@@ -40,6 +40,7 @@ class AdaptiveRoutingPlanner:
         profile: TaskProfile,
         risk: RiskAssessment,
         budget: BudgetConstraints,
+        source: Optional[str] = None,
     ) -> ExecutionPlan:
         baseline_latency, baseline_cost = self._compute_fixed_baseline()
         rationale: List[str] = []
@@ -51,8 +52,15 @@ class AdaptiveRoutingPlanner:
         vlm = self.registry.get("vlm_contextual_reasoner")
         verifier = self._require_component("safety_policy_verifier")
 
-        wants_yolo = "object_detection" in profile.required_capabilities and yolo is not None
-        wants_ocr = "text_extraction" in profile.required_capabilities and ocr is not None
+        webcam_dual = source == "webcam" and budget.max_latency_ms >= 250
+        wants_yolo = (
+            ("object_detection" in profile.required_capabilities or webcam_dual)
+            and yolo is not None
+        )
+        wants_ocr = (
+            ("text_extraction" in profile.required_capabilities or webcam_dual)
+            and ocr is not None
+        )
         wants_vlm = (
             "contextual_reasoning" in profile.required_capabilities
             or profile.complexity_score >= 0.72
@@ -129,6 +137,7 @@ class AdaptiveRoutingPlanner:
             budget=budget,
             profile=profile,
             skipped=skipped,
+            preserve_dual_perception=webcam_dual,
         )
         rationale.extend(budget_notes)
 
@@ -185,6 +194,7 @@ class AdaptiveRoutingPlanner:
         budget: BudgetConstraints,
         profile: TaskProfile,
         skipped: List[str],
+        preserve_dual_perception: bool = False,
     ) -> Tuple[List[Tuple[ModelComponent, str, str]], BudgetStatus, List[str]]:
         notes: List[str] = []
         current = list(selected)
@@ -214,6 +224,12 @@ class AdaptiveRoutingPlanner:
 
         lat, cost = totals(current)
         if lat <= budget.max_latency_ms and cost <= budget.max_cost_units:
+            return current, BudgetStatus.CONSTRAINED_FALLBACK, notes
+
+        if preserve_dual_perception and lat <= budget.max_latency_ms:
+            notes.append(
+                f"Preserved dual local perception (YOLOv8n + PP-OCRv4, {lat} ms <= {budget.max_latency_ms} ms) for live webcam stream."
+            )
             return current, BudgetStatus.CONSTRAINED_FALLBACK, notes
 
         # If still over budget, shed secondary specialized module based on task category.

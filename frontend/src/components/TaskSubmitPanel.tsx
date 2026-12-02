@@ -36,6 +36,9 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
       environment: "outdoor",
       safety_critical: false,
       budget_tier: "balanced",
+      max_latency_ms: 800,
+      max_cost_units: 5.0,
+      source: "static",
       image_metadata: { low_light: false, motion_blur: false, high_clutter: false },
     },
   },
@@ -54,6 +57,9 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
       environment: "document",
       safety_critical: true,
       budget_tier: "balanced",
+      max_latency_ms: 800,
+      max_cost_units: 5.0,
+      source: "static",
       image_metadata: { low_light: false, motion_blur: false, high_clutter: false },
     },
   },
@@ -72,6 +78,9 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
       environment: "indoor",
       safety_critical: false,
       budget_tier: "low",
+      max_latency_ms: 250,
+      max_cost_units: 2.0,
+      source: "static",
       image_metadata: { low_light: false, motion_blur: false, high_clutter: false },
     },
   },
@@ -90,6 +99,9 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
       environment: "indoor",
       safety_critical: false,
       budget_tier: "balanced",
+      max_latency_ms: 800,
+      max_cost_units: 5.0,
+      source: "static",
       image_metadata: { low_light: false, motion_blur: false, high_clutter: false },
     },
   },
@@ -109,6 +121,9 @@ export const JUDGE_SCENARIOS: JudgeTestScenario[] = [
       environment: "street_crossing",
       safety_critical: true,
       budget_tier: "high",
+      max_latency_ms: 2500,
+      max_cost_units: 12.0,
+      source: "static",
       image_metadata: { low_light: true, motion_blur: true, high_clutter: true },
     },
   },
@@ -126,10 +141,16 @@ interface TaskSubmitPanelProps {
   isSubmitting: boolean;
 }
 
-const BATTERY_MODES: Array<{ tier: BudgetTier; label: string; note: string }> = [
-  { tier: "low", label: "Battery Saver", note: "250ms" },
-  { tier: "balanced", label: "Balanced", note: "800ms" },
-  { tier: "high", label: "Max Detail", note: "2500ms" },
+const BATTERY_MODES: Array<{
+  tier: BudgetTier;
+  label: string;
+  note: string;
+  maxLatencyMs: number;
+  maxCostUnits: number;
+}> = [
+  { tier: "low", label: "Battery Saver", note: "250ms", maxLatencyMs: 250, maxCostUnits: 2.0 },
+  { tier: "balanced", label: "Balanced", note: "800ms", maxLatencyMs: 800, maxCostUnits: 5.0 },
+  { tier: "high", label: "Max Detail", note: "2500ms", maxLatencyMs: 2500, maxCostUnits: 12.0 },
 ];
 
 export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
@@ -185,7 +206,7 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                     : "border-white/[0.08] bg-[#08090D]"
                 }`}
               >
-                <div>
+                <div className="min-w-0 flex-1 break-words">
                   <div className="font-sans text-xs font-semibold text-white">
                     {scn.title}
                   </div>
@@ -377,7 +398,12 @@ export const TaskSubmitPanel: React.FC<TaskSubmitPanelProps> = ({
                 role="radio"
                 aria-checked={active}
                 onClick={() =>
-                  onChangePayload({ ...payload, budget_tier: mode.tier })
+                  onChangePayload({
+                    ...payload,
+                    budget_tier: mode.tier,
+                    max_latency_ms: mode.maxLatencyMs,
+                    max_cost_units: mode.maxCostUnits,
+                  })
                 }
                 className={`rounded-xl border px-2 py-2 text-center transition-all duration-150 hover:border-white/25 active:scale-[0.98] ${
                   active
