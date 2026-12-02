@@ -187,9 +187,9 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
       <div
         aria-hidden="true"
         style={{
-          transform: `translate3d(calc(-50% - ${parallax.x.toFixed(2)}px), calc(-58% - ${parallax.y.toFixed(2)}px), 0)`,
+          transform: `translate3d(calc(-50% - ${parallax.x.toFixed(2)}px), ${(-parallax.y).toFixed(2)}px, 0)`,
         }}
-        className="pointer-events-none absolute left-1/2 top-1/2 z-0 select-none font-sans text-[13vw] font-black uppercase leading-none tracking-tighter text-emerald-500/[0.10] transition-transform duration-200 ease-out"
+        className="pointer-events-none absolute left-1/2 top-[14%] z-0 whitespace-nowrap select-none font-sans text-[12vw] font-black uppercase leading-none tracking-tighter text-emerald-500/[0.10] transition-transform duration-200 ease-out"
       >
         PERCEIVE
       </div>
@@ -300,6 +300,21 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
             className="transition-transform duration-200 ease-out"
           >
             <SpatialHero3D scene={activeScene} />
+          </div>
+
+          {/* Dedicated Emerald HUD Readout Card Outside the 3D Viewport */}
+          <div className="mt-3 rounded-xl border border-emerald-500/35 bg-emerald-500/[0.07] px-4 py-3.5 shadow-[0_0_25px_rgba(16,185,129,0.08)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                {activeScene.tag} · {activeScene.title}
+              </span>
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+                {activeScene.latencyLabel}
+              </span>
+            </div>
+            <p className="mt-1.5 font-sans text-sm font-medium text-white">
+              &ldquo;{activeScene.guidanceCaption}&rdquo;
+            </p>
           </div>
 
           {/* 5 Clickable Scene Pills synced with the 3D viewport (300ms stagger) */}

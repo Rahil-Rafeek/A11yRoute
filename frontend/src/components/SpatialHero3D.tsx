@@ -562,13 +562,6 @@ export const SpatialHero3D: React.FC<SpatialHero3DProps> = ({ scene }) => {
     setWebglReady(checkWebGLAvailable());
   }, []);
 
-  const badgeToneClass =
-    scene.tone === "emerald"
-      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-      : scene.tone === "coral"
-        ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-        : "border-amber-500/40 bg-amber-500/15 text-amber-300";
-
   const fallbackView = (
     <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
       <div className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs text-emerald-400">
@@ -621,36 +614,10 @@ export const SpatialHero3D: React.FC<SpatialHero3DProps> = ({ scene }) => {
         fallbackView
       )}
 
-      {/* Top Holographic Wearable & Control HUD Bar */}
-      <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300 backdrop-blur-md">
-            ASSISTIVE VISION WEARABLE · HANDS-FREE AUDIO GUIDANCE
-          </span>
-          <span className="rounded-full border border-white/15 bg-[#08090D]/85 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-300 backdrop-blur-md">
-            DRAG TO ROTATE 3D VIEW
-          </span>
-        </div>
-
-        <span
-          className={`rounded-full border px-3 py-1 font-mono text-[11px] font-semibold backdrop-blur-md ${badgeToneClass}`}
-        >
-          {scene.hudBadge}
-        </span>
-      </div>
-
-      {/* Bottom Assistive Guidance & Active Pathway Bar */}
-      <div className="pointer-events-none absolute inset-x-3 bottom-3 rounded-xl border border-white/10 bg-[#08090D]/85 p-3 backdrop-blur-md">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
-            {scene.tag} · {scene.title}
-          </span>
-          <span className="font-mono text-[11px] text-white">{scene.latencyLabel}</span>
-        </div>
-        <p className="mt-1 font-sans text-xs font-medium text-slate-200">
-          &ldquo;{scene.guidanceCaption}&rdquo;
-        </p>
-      </div>
+      {/* Minimal Subtle Corner Rotation Hint */}
+      <span className="pointer-events-none absolute right-3 top-3 rounded-full border border-white/10 bg-[#08090D]/70 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-slate-400 backdrop-blur-sm">
+        DRAG TO ROTATE 3D
+      </span>
     </div>
   );
 };
