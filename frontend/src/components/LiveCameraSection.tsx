@@ -13,7 +13,6 @@ import {
   sanitizeForSpeech,
 } from "../utils/speechGuidance";
 import { ArchitecturePipelineBar } from "./ArchitecturePipelineBar";
-import { AudioSavingsPanel } from "./AudioSavingsPanel";
 import { RoutingLedgerPanel } from "./RoutingLedgerPanel";
 import { SpatialMiniRadar } from "./SpatialMiniRadar";
 
@@ -553,6 +552,50 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     ? formatHumanSpokenGuidance(cameraResult)
     : null;
 
+  const detectedObjCount = cameraResult?.vision_output?.object_count ?? 0;
+  const detectedOcrCount = cameraResult?.ocr_output?.line_count ?? 0;
+  const riskLevel = cameraResult?.risk.risk_level ?? "low";
+  const showHazardCard = Boolean(
+    cameraResult &&
+      (detectedObjCount > 0 ||
+        detectedOcrCount > 0 ||
+        riskLevel === "moderate" ||
+        riskLevel === "high" ||
+        riskLevel === "critical")
+  );
+  const isPathClear = Boolean(
+    cameraResult &&
+      detectedObjCount === 0 &&
+      detectedOcrCount === 0 &&
+      riskLevel === "low"
+  );
+
+  const baseline = cameraResult?.baseline_comparison;
+  const responseMs = cameraResult
+    ? cameraResult.actual_total_latency_ms
+    : metrics && metrics.total_tasks_routed > 0
+      ? metrics.avg_actual_latency_ms
+      : null;
+  const fixedBaselineMs = baseline?.fixed_pipeline_latency_ms || 1850;
+  const speedupRatio =
+    responseMs && responseMs > 0
+      ? Math.max(1, Math.round(fixedBaselineMs / responseMs))
+      : null;
+  const costSavedPct =
+    baseline?.cost_savings_pct ??
+    (metrics && metrics.total_tasks_routed > 0
+      ? metrics.avg_estimated_cost_savings_pct
+      : null);
+  const costRatio = baseline
+    ? Math.max(
+        0.03,
+        baseline.adaptive_cost_units / baseline.fixed_pipeline_cost_units
+      )
+    : costSavedPct !== null
+      ? Math.max(0.03, 1 - costSavedPct / 100)
+      : 0.14;
+  const adaptiveHourlyUsd = (14.2 * costRatio).toFixed(2);
+
   const handleToggleSpeak = () => {
     if (!speechSupported || !humanGuidance) return;
     if (isSpeaking) {
@@ -1081,23 +1124,133 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         </div>
 
         {/* Column 3: Spoken Guidance & Savings */}
-        <div className="spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
-          <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
+        <div className="spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-4 lg:col-span-4">
+          <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
             <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
               3. Spoken Guidance &amp; Savings
             </h3>
             <span className="font-mono text-[11px] text-emerald-400">Wearable</span>
           </div>
-          <AudioSavingsPanel
-            result={cameraResult}
-            metrics={metrics}
-            isSubmitting={isSubmitting}
-            isSpeaking={isSpeaking}
-            autoSpeak={autoSpeak}
-            speechSupported={speechSupported}
-            onChangeAutoSpeak={handleChangeAutoSpeak}
-            onToggleSpeak={handleToggleSpeak}
-          />
+
+          <div className="flex min-h-0 flex-1 flex-col justify-between gap-3">
+            {/* Spoken Audio Guidance Card */}
+            <div
+              className={`min-w-0 break-words rounded-xl border p-4 ${
+                cameraResult === null
+                  ? "border-white/[0.08] bg-[#08090D]"
+                  : showHazardCard
+                    ? "border-rose-500/35 bg-rose-500/10"
+                    : "border-emerald-500/35 bg-emerald-500/10"
+              }`}
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                {cameraResult === null ? (
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Camera Standby
+                  </span>
+                ) : isPathClear ? (
+                  <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                    PATH CLEAR
+                  </span>
+                ) : (
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-rose-400">
+                    HAZARD / SAFETY NOTICE
+                  </span>
+                )}
+
+                <div className="flex items-center gap-2.5">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[11px] text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={autoSpeak}
+                      onChange={(e) => handleChangeAutoSpeak(e.target.checked)}
+                      disabled={!speechSupported}
+                      className="h-3.5 w-3.5 accent-emerald-500"
+                    />
+                    Auto-Speak
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleSpeak}
+                    disabled={!speechSupported || !humanGuidance}
+                    aria-label={
+                      isSpeaking ? "Stop audio guidance" : "Listen to audio guidance"
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500 px-3 py-1.5 font-sans text-xs font-semibold text-slate-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {isSpeaking ? "Stop Audio" : "Listen / Read Aloud"}
+                  </button>
+                </div>
+              </div>
+
+              <p
+                className={`break-words font-sans text-base font-medium leading-snug ${
+                  cameraResult === null
+                    ? "text-slate-300"
+                    : "text-white"
+                } ${isSubmitting ? "animate-pulse-line" : ""}`}
+              >
+                {cameraResult === null
+                  ? "Initializing camera scan — guidance will appear once an object or hazard is detected"
+                  : `“${humanGuidance || "Path clear directly ahead."}”`}
+              </p>
+            </div>
+
+            {/* Compact Metric Cards + Footer (guaranteed zero bottom clipping) */}
+            <div className="space-y-3">
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-3.5">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                    Response Speed
+                  </div>
+                  <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-white">
+                    {responseMs !== null ? `${Math.round(responseMs)} ms` : "—"}
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    {speedupRatio !== null ? (
+                      <>
+                        vs. {Math.round(fixedBaselineMs).toLocaleString()} ms Cloud{" "}
+                        <span className="font-semibold text-emerald-400">
+                          ({speedupRatio}x faster)
+                        </span>
+                      </>
+                    ) : (
+                      "vs. 1,850 ms Always-Cloud baseline"
+                    )}
+                  </p>
+                </div>
+
+                <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-3.5">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                    Battery / Cost Saved
+                  </div>
+                  <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-white">
+                    {costSavedPct !== null ? `${costSavedPct}%` : "—"}
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    {costSavedPct !== null ? (
+                      <span className="font-semibold text-emerald-400">
+                        Saved vs. Always-Cloud
+                      </span>
+                    ) : (
+                      "Compute avoided per frame"
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5 font-mono text-[11px] text-slate-400">
+                <span>
+                  Always-Cloud: <strong className="text-white">$14.20/hr</strong>
+                </span>
+                <span>
+                  A11yRoute: <strong className="text-emerald-400">${adaptiveHourlyUsd}/hr</strong>
+                </span>
+                <span>ONNX Edge · 42.8 MB</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
