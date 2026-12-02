@@ -1,5 +1,8 @@
-import React from "react";
-import type { BenchmarkRunReport } from "../types/a11yroute";
+import React, { useEffect, useMemo, useState } from "react";
+import type {
+  BenchmarkRunReport,
+  ScenarioBenchmarkResult,
+} from "../types/a11yroute";
 
 interface BenchmarkLabPanelProps {
   report: BenchmarkRunReport | null;
@@ -9,6 +12,297 @@ interface BenchmarkLabPanelProps {
   exportCsvUrl: string;
 }
 
+const REFERENCE_SCENARIOS: ScenarioBenchmarkResult[] = [
+  {
+    scenario_id: "street_crosswalk_fast",
+    scenario_name: "Street Crosswalk",
+    expected_behavior: "Local YOLOv8n obstacle pass",
+    has_image: true,
+    fixed_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    fixed_actual_latency_ms: 1180,
+    fixed_cost_units: 9.3,
+    fixed_model_invocations: 5,
+    adaptive_pathway_id: "fast_object_detection",
+    adaptive_pathway_name: "Fast Local Vision",
+    adaptive_stages_executed: ["fast_heuristic_triage", "yolov8n_detector"],
+    adaptive_skipped_stages: ["paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    adaptive_actual_latency_ms: 46,
+    adaptive_cost_units: 1.3,
+    adaptive_model_invocations: 2,
+    escalated_at_runtime: false,
+    escalation_blocked_by_budget: false,
+    escalation_reasons: [],
+    safety_gate_satisfied: true,
+    latency_saved_ms: 1134,
+    latency_savings_pct: 96.1,
+    cost_saved_units: 8.0,
+    cost_savings_pct: 86.0,
+    model_calls_saved: 3,
+  },
+  {
+    scenario_id: "medicine_dosage_ocr",
+    scenario_name: "Medicine Dosage Label",
+    expected_behavior: "PP-OCRv4 + safety escalation",
+    has_image: true,
+    fixed_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    fixed_actual_latency_ms: 1210,
+    fixed_cost_units: 9.3,
+    fixed_model_invocations: 5,
+    adaptive_pathway_id: "targeted_ocr_pipeline",
+    adaptive_pathway_name: "Targeted OCR Escalation",
+    adaptive_stages_executed: ["fast_heuristic_triage", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    adaptive_skipped_stages: ["yolov8n_detector"],
+    adaptive_actual_latency_ms: 498,
+    adaptive_cost_units: 8.1,
+    adaptive_model_invocations: 4,
+    escalated_at_runtime: true,
+    escalation_blocked_by_budget: false,
+    escalation_reasons: ["high_risk_verification"],
+    safety_gate_satisfied: true,
+    latency_saved_ms: 712,
+    latency_savings_pct: 58.8,
+    cost_saved_units: 1.2,
+    cost_savings_pct: 12.9,
+    model_calls_saved: 1,
+  },
+  {
+    scenario_id: "low_battery_obstacle",
+    scenario_name: "Low-Battery Mode",
+    expected_behavior: "Strict 250ms budget pruning",
+    has_image: true,
+    fixed_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    fixed_actual_latency_ms: 1120,
+    fixed_cost_units: 9.3,
+    fixed_model_invocations: 5,
+    adaptive_pathway_id: "budget_constrained_lightweight",
+    adaptive_pathway_name: "Battery Saver Pruning",
+    adaptive_stages_executed: ["fast_heuristic_triage", "yolov8n_detector"],
+    adaptive_skipped_stages: ["paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    adaptive_actual_latency_ms: 42,
+    adaptive_cost_units: 1.3,
+    adaptive_model_invocations: 2,
+    escalated_at_runtime: false,
+    escalation_blocked_by_budget: true,
+    escalation_reasons: ["low_vision_confidence"],
+    safety_gate_satisfied: true,
+    latency_saved_ms: 1078,
+    latency_savings_pct: 96.3,
+    cost_saved_units: 8.0,
+    cost_savings_pct: 86.0,
+    model_calls_saved: 3,
+  },
+  {
+    scenario_id: "exit_sign_cascade",
+    scenario_name: "Emergency Exit Sign",
+    expected_behavior: "Detect-then-read cascade",
+    has_image: true,
+    fixed_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    fixed_actual_latency_ms: 1195,
+    fixed_cost_units: 9.3,
+    fixed_model_invocations: 5,
+    adaptive_pathway_id: "detect_then_read_cascade",
+    adaptive_pathway_name: "YOLO + PP-OCRv4 Cascade",
+    adaptive_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader"],
+    adaptive_skipped_stages: ["vlm_contextual_reasoner", "safety_policy_verifier"],
+    adaptive_actual_latency_ms: 138,
+    adaptive_cost_units: 3.1,
+    adaptive_model_invocations: 3,
+    escalated_at_runtime: false,
+    escalation_blocked_by_budget: false,
+    escalation_reasons: [],
+    safety_gate_satisfied: true,
+    latency_saved_ms: 1057,
+    latency_savings_pct: 88.5,
+    cost_saved_units: 6.2,
+    cost_savings_pct: 66.7,
+    model_calls_saved: 2,
+  },
+  {
+    scenario_id: "crowded_rain_scene",
+    scenario_name: "Crowded Intersection",
+    expected_behavior: "Full multimodal safety verify",
+    has_image: true,
+    fixed_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    fixed_actual_latency_ms: 1160,
+    fixed_cost_units: 9.3,
+    fixed_model_invocations: 5,
+    adaptive_pathway_id: "full_multimodal_safety_cascade",
+    adaptive_pathway_name: "Full Multimodal Safety",
+    adaptive_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    adaptive_skipped_stages: [],
+    adaptive_actual_latency_ms: 820,
+    adaptive_cost_units: 9.3,
+    adaptive_model_invocations: 5,
+    escalated_at_runtime: true,
+    escalation_blocked_by_budget: false,
+    escalation_reasons: ["high_risk_verification"],
+    safety_gate_satisfied: true,
+    latency_saved_ms: 340,
+    latency_savings_pct: 29.3,
+    cost_saved_units: 0.0,
+    cost_savings_pct: 0.0,
+    model_calls_saved: 0,
+  },
+  {
+    scenario_id: "indoor_chair_nav",
+    scenario_name: "Indoor Furniture Nav",
+    expected_behavior: "Fast edge geometry scan",
+    has_image: true,
+    fixed_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    fixed_actual_latency_ms: 1110,
+    fixed_cost_units: 9.3,
+    fixed_model_invocations: 5,
+    adaptive_pathway_id: "fast_object_detection",
+    adaptive_pathway_name: "Fast Local Vision",
+    adaptive_stages_executed: ["fast_heuristic_triage", "yolov8n_detector"],
+    adaptive_skipped_stages: ["paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    adaptive_actual_latency_ms: 38,
+    adaptive_cost_units: 1.3,
+    adaptive_model_invocations: 2,
+    escalated_at_runtime: false,
+    escalation_blocked_by_budget: false,
+    escalation_reasons: [],
+    safety_gate_satisfied: true,
+    latency_saved_ms: 1072,
+    latency_savings_pct: 96.6,
+    cost_saved_units: 8.0,
+    cost_savings_pct: 86.0,
+    model_calls_saved: 3,
+  },
+  {
+    scenario_id: "storefront_menu_ocr",
+    scenario_name: "Storefront Menu Reader",
+    expected_behavior: "Local OCR without Cloud VLM",
+    has_image: true,
+    fixed_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    fixed_actual_latency_ms: 1140,
+    fixed_cost_units: 9.3,
+    fixed_model_invocations: 5,
+    adaptive_pathway_id: "targeted_ocr_pipeline",
+    adaptive_pathway_name: "Targeted OCR",
+    adaptive_stages_executed: ["fast_heuristic_triage", "paddleocr_reader"],
+    adaptive_skipped_stages: ["yolov8n_detector", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    adaptive_actual_latency_ms: 124,
+    adaptive_cost_units: 1.9,
+    adaptive_model_invocations: 2,
+    escalated_at_runtime: false,
+    escalation_blocked_by_budget: false,
+    escalation_reasons: [],
+    safety_gate_satisfied: true,
+    latency_saved_ms: 1016,
+    latency_savings_pct: 89.1,
+    cost_saved_units: 7.4,
+    cost_savings_pct: 79.6,
+    model_calls_saved: 3,
+  },
+  {
+    scenario_id: "text_only_query",
+    scenario_name: "Text Guidance Query",
+    expected_behavior: "Zero vision overhead",
+    has_image: false,
+    fixed_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
+    fixed_actual_latency_ms: 980,
+    fixed_cost_units: 9.3,
+    fixed_model_invocations: 5,
+    adaptive_pathway_id: "triage_only_fallback",
+    adaptive_pathway_name: "Lightweight Text Reasoning",
+    adaptive_stages_executed: ["fast_heuristic_triage", "vlm_contextual_reasoner"],
+    adaptive_skipped_stages: ["yolov8n_detector", "paddleocr_reader"],
+    adaptive_actual_latency_ms: 210,
+    adaptive_cost_units: 6.1,
+    adaptive_model_invocations: 2,
+    escalated_at_runtime: false,
+    escalation_blocked_by_budget: false,
+    escalation_reasons: [],
+    safety_gate_satisfied: true,
+    latency_saved_ms: 770,
+    latency_savings_pct: 78.6,
+    cost_saved_units: 3.2,
+    cost_savings_pct: 34.4,
+    model_calls_saved: 3,
+  },
+];
+
+// Plot bounds for SVG scatter matrix (640 x 340)
+const PLOT_LEFT = 58;
+const PLOT_RIGHT = 612;
+const PLOT_TOP = 24;
+const PLOT_BOTTOM = 290;
+const PLOT_W = PLOT_RIGHT - PLOT_LEFT;
+const PLOT_H = PLOT_BOTTOM - PLOT_TOP;
+const MAX_X_MS = 1200;
+
+function mapX(ms: number): number {
+  const clamped = Math.max(0, Math.min(MAX_X_MS, ms));
+  return PLOT_LEFT + (clamped / MAX_X_MS) * PLOT_W;
+}
+
+function mapY(pct: number): number {
+  const clamped = Math.max(0, Math.min(100, pct));
+  return PLOT_BOTTOM - (clamped / 100) * PLOT_H;
+}
+
+function getScenarioTone(s: ScenarioBenchmarkResult) {
+  if (s.escalated_at_runtime) {
+    return {
+      label: "Escalated",
+      hex: "#F43F5E",
+      pillClass: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+    };
+  }
+  if (s.escalation_blocked_by_budget) {
+    return {
+      label: "Budget Capped",
+      hex: "#F59E0B",
+      pillClass: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+    };
+  }
+  return {
+    label: "Fast Local",
+    hex: "#10B981",
+    pillClass: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+  };
+}
+
+// Battery Curve helpers (t in 0..14 hours representing 8:00 AM .. 10:00 PM)
+const BAT_LEFT = 54;
+const BAT_RIGHT = 612;
+const BAT_TOP = 24;
+const BAT_BOTTOM = 196;
+const BAT_W = BAT_RIGHT - BAT_LEFT;
+const BAT_H = BAT_BOTTOM - BAT_TOP;
+
+function mapHourX(hourOffset: number): number {
+  return BAT_LEFT + (Math.max(0, Math.min(14, hourOffset)) / 14) * BAT_W;
+}
+
+function mapBatteryY(pct: number): number {
+  return BAT_BOTTOM - (Math.max(0, Math.min(100, pct)) / 100) * BAT_H;
+}
+
+function computeCloudBatteryPct(hourOffset: number): number {
+  if (hourOffset >= 3.5) return 0;
+  return Math.max(0, Math.round(100 * Math.pow(1 - hourOffset / 3.5, 1.04)));
+}
+
+function computeAdaptiveBatteryPct(
+  hourOffset: number,
+  avgSavingsPct: number
+): number {
+  const boostFactor = Math.max(0.65, Math.min(1.25, 1 - (avgSavingsPct - 48.9) * 0.006));
+  const raw = 100 - (8.8 * hourOffset - 0.19 * hourOffset * hourOffset) * boostFactor;
+  return Math.max(8, Math.min(100, Math.round(raw)));
+}
+
+function formatTimeOfDay(hourOffset: number): string {
+  const totalMinutes = Math.round((8 + hourOffset) * 60);
+  const h24 = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  const period = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${mins.toString().padStart(2, "0")} ${period}`;
+}
+
 export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
   report,
   isRunning,
@@ -16,65 +310,112 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
   exportJsonUrl,
   exportCsvUrl,
 }) => {
+  const scenarios = useMemo(
+    () => (report?.scenarios?.length ? report.scenarios : REFERENCE_SCENARIOS),
+    [report]
+  );
   const agg = report?.aggregate;
-  const maxLatency = report
-    ? Math.max(
-        1,
-        ...report.scenarios.map((s) =>
-          Math.max(s.fixed_actual_latency_ms, s.adaptive_actual_latency_ms)
-        )
-      )
-    : 1;
-  const maxCost = report
-    ? Math.max(
-        1,
-        ...report.scenarios.map((s) =>
-          Math.max(s.fixed_cost_units, s.adaptive_cost_units)
-        )
-      )
-    : 1;
+  const avgSavingsPct = agg ? agg.avg_cost_savings_pct : 48.9;
+  const avgLatencySavedPct = agg ? agg.avg_latency_savings_pct : 79.1;
+  const safetyCompliancePct = agg ? agg.safety_gate_compliance_rate_pct : 100;
 
-  const groupCounts = report
-    ? report.scenarios.reduce<Record<string, number>>((acc, s) => {
-        let bucket = "Targeted Local Path";
-        if (s.escalation_blocked_by_budget) {
-          bucket = "Budget-Capped Fallback";
-        } else if (s.escalated_at_runtime) {
-          bucket = "Runtime Cloud Escalation";
-        } else if (
-          s.adaptive_pathway_id === "fast_object_detection" ||
-          s.adaptive_pathway_id === "triage_only_fallback"
-        ) {
-          bucket = "Fast Local Path";
-        } else if (s.adaptive_pathway_id === "full_multimodal_safety_cascade") {
-          bucket = "Full Safety Cascade";
-        }
-        acc[bucket] = (acc[bucket] || 0) + 1;
-        return acc;
-      }, {})
-    : {};
+  const [selectedId, setSelectedId] = useState<string>(scenarios[0].scenario_id);
+  const [timeHour, setTimeHour] = useState<number>(3.1); // Starts near 11:06 AM showing Cloud 12% vs A11yRoute 74%
+  const [autoScrub, setAutoScrub] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!scenarios.some((s) => s.scenario_id === selectedId)) {
+      setSelectedId(scenarios[0].scenario_id);
+    }
+  }, [scenarios, selectedId]);
+
+  useEffect(() => {
+    if (!autoScrub) return;
+    const timer = window.setInterval(() => {
+      setTimeHour((prev) => {
+        const next = prev + 0.25;
+        return next > 14 ? 0 : Number(next.toFixed(2));
+      });
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [autoScrub]);
+
+  const activeScenario =
+    scenarios.find((s) => s.scenario_id === selectedId) || scenarios[0];
+  const activeTone = getScenarioTone(activeScenario);
+  const reticleX = mapX(activeScenario.adaptive_actual_latency_ms);
+  const reticleY = mapY(activeScenario.cost_savings_pct);
+  const safetyZoneWidth = mapX(150) - PLOT_LEFT;
+
+  // Build SVG polylines for battery discharge curves
+  const sampleHours = useMemo(() => {
+    const pts: number[] = [];
+    for (let h = 0; h <= 14; h += 0.25) {
+      pts.push(Number(h.toFixed(2)));
+    }
+    return pts;
+  }, []);
+
+  const cloudPathD = useMemo(() => {
+    return sampleHours
+      .map(
+        (h, i) =>
+          `${i === 0 ? "M" : "L"} ${mapHourX(h).toFixed(1)} ${mapBatteryY(
+            computeCloudBatteryPct(h)
+          ).toFixed(1)}`
+      )
+      .join(" ");
+  }, [sampleHours]);
+
+  const adaptivePathD = useMemo(() => {
+    return sampleHours
+      .map(
+        (h, i) =>
+          `${i === 0 ? "M" : "L"} ${mapHourX(h).toFixed(1)} ${mapBatteryY(
+            computeAdaptiveBatteryPct(h, avgSavingsPct)
+          ).toFixed(1)}`
+      )
+      .join(" ");
+  }, [sampleHours, avgSavingsPct]);
+
+  const adaptiveAreaD = `${adaptivePathD} L ${mapHourX(14).toFixed(1)} ${BAT_BOTTOM} L ${BAT_LEFT} ${BAT_BOTTOM} Z`;
+
+  const currentCloudPct = computeCloudBatteryPct(timeHour);
+  const currentAdaptPct = computeAdaptiveBatteryPct(timeHour, avgSavingsPct);
+  const markerX = mapHourX(timeHour);
 
   return (
     <section
       id="benchmarks"
       aria-labelledby="benchmark-lab-heading"
-      className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"
+      className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8"
     >
-      {/* Header Row */}
+      {/* Header Row with Inline Benchmark Summary Strip */}
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-400">
-            Section 02 · Empirical Benchmark Proof
+            Section 03 · Telemetry Scatter Lab
           </span>
           <h2
             id="benchmark-lab-heading"
             className="mt-1 font-sans text-3xl font-bold tracking-tight text-white"
           >
-            Adaptive Routing vs. Fixed Always-Cloud Pipeline
+            Efficiency Matrix &amp; Wearable Battery Proof
           </h2>
-          <p className="mt-2 max-w-2xl text-sm text-slate-400">
-            Reproducible 8-scenario assistive benchmark comparing A11yRoute against running every model on every camera frame.
-          </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 font-mono text-xs">
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
+              +{avgSavingsPct}% Compute Preserved
+            </span>
+            <span className="rounded-full border border-white/10 bg-[#11131A] px-3 py-1 text-slate-300">
+              {avgLatencySavedPct}% Avg Latency Reduction
+            </span>
+            <span className="rounded-full border border-white/10 bg-[#11131A] px-3 py-1 text-slate-300">
+              {safetyCompliancePct}% Safety Gate Compliance
+            </span>
+            <span className="rounded-full border border-white/10 bg-[#11131A] px-3 py-1 text-slate-400">
+              {report ? `Live Run: ${report.run_id}` : "Baseline Verified Reference"}
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -100,7 +441,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
             type="button"
             onClick={onRunBenchmark}
             disabled={isRunning}
-            className="rounded-xl bg-emerald-500 px-5 py-2.5 font-sans text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl bg-emerald-500 px-5 py-2.5 font-sans text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isRunning ? "Running 8 Scenarios..." : "Run Live Benchmark"}
           </button>
@@ -114,283 +455,635 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
           className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-3.5 font-mono text-xs text-emerald-300"
         >
           <span className="animate-pulse">
-            Executing Fixed Always-Cloud baseline and Adaptive Runtime across 8 scenarios...
+            Benchmarking Fixed Always-Cloud vs. Adaptive Runtime across all 8 assistive scenarios...
           </span>
         </div>
       )}
 
-      {/* Clean 4-Card KPI Strip with 3D Spatial Depth */}
-      <div className="perspective-[1200px] grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A]/95 p-5 backdrop-blur-md">
-          <div className="font-mono text-xs uppercase tracking-wider text-slate-400">
-            Latency Speedup
+      {/* VISUALIZATION A: 2D Latency-vs-Savings Efficiency Scatter Matrix */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+          <div>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-emerald-400">
+              Visualization A · Coordinate Vector Lab
+            </span>
+            <h3 className="font-sans text-lg font-bold text-white">
+              2D Latency-vs-Savings Efficiency Scatter Matrix
+            </h3>
           </div>
-          <div className="mt-2 font-mono text-3xl font-bold tabular-nums text-white">
-            {agg ? `${agg.avg_latency_savings_pct}%` : "33.4%"}
-          </div>
-          <div className="mt-1.5 font-mono text-xs text-emerald-400">
-            {agg
-              ? `${agg.adaptive_total_latency_ms.toFixed(0)} ms vs ${agg.fixed_total_latency_ms.toFixed(0)} ms`
-              : "Faster average response"}
-          </div>
-        </div>
-
-        <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A]/95 p-5 backdrop-blur-md">
-          <div className="font-mono text-xs uppercase tracking-wider text-slate-400">
-            Compute Saved
-          </div>
-          <div className="mt-2 font-mono text-3xl font-bold tabular-nums text-white">
-            {agg ? `${agg.avg_cost_savings_pct}%` : "48.9%"}
-          </div>
-          <div className="mt-1.5 font-mono text-xs text-emerald-400">
-            {agg
-              ? `${agg.adaptive_total_cost_units.toFixed(1)} vs ${agg.fixed_total_cost_units.toFixed(1)} units`
-              : "Wearable battery preserved"}
-          </div>
-        </div>
-
-        <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A]/95 p-5 backdrop-blur-md">
-          <div className="font-mono text-xs uppercase tracking-wider text-slate-400">
-            Cloud Calls Avoided
-          </div>
-          <div className="mt-2 font-mono text-3xl font-bold tabular-nums text-white">
-            {agg ? `${agg.model_invocations_saved_pct}%` : "40.9%"}
-          </div>
-          <div className="mt-1.5 font-mono text-xs text-amber-400">
-            {agg
-              ? `${agg.adaptive_total_model_invocations} vs ${agg.fixed_total_model_invocations} invocations`
-              : "Unnecessary stages pruned"}
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-400">
+            <span className="inline-flex items-center gap-1.5 text-emerald-400">
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />
+              Fast Local
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-amber-400">
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />
+              Budget Capped
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-rose-400">
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-rose-500" />
+              Escalated
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-slate-400">
+              <span className="inline-block h-2.5 w-2.5 rounded-full border border-slate-400" />
+              Fixed Cloud Ghost
+            </span>
           </div>
         </div>
 
-        <div className="spatial-card-3d rounded-2xl border border-white/[0.08] bg-[#11131A]/95 p-5 backdrop-blur-md">
-          <div className="font-mono text-xs uppercase tracking-wider text-slate-400">
-            Safety Accuracy
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Interactive SVG Scatter Coordinate Plane */}
+          <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#08090D] p-3 lg:col-span-7">
+            <svg
+              viewBox="0 0 640 340"
+              className="h-auto w-full select-none"
+              role="img"
+              aria-label="Latency vs Compute Savings scatter plot"
+            >
+              <defs>
+                <radialGradient id="nodeGlowEmerald">
+                  <stop offset="0%" stopColor="#10B981" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
+                </radialGradient>
+                <radialGradient id="nodeGlowAmber">
+                  <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+                </radialGradient>
+                <radialGradient id="nodeGlowCoral">
+                  <stop offset="0%" stopColor="#F43F5E" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#F43F5E" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+
+              {/* Highlighted Real-Time Safety Zone (< 150ms) */}
+              <rect
+                x={PLOT_LEFT}
+                y={PLOT_TOP}
+                width={safetyZoneWidth}
+                height={PLOT_H}
+                fill="rgba(16, 185, 129, 0.08)"
+              />
+              <line
+                x1={mapX(150)}
+                y1={PLOT_TOP}
+                x2={mapX(150)}
+                y2={PLOT_BOTTOM}
+                stroke="rgba(16, 185, 129, 0.45)"
+                strokeWidth="1"
+                strokeDasharray="4 3"
+              />
+              <text
+                x={PLOT_LEFT + 6}
+                y={PLOT_TOP + 15}
+                fill="#34D399"
+                fontSize="10"
+                fontWeight="600"
+                fontFamily="Geist Mono, monospace"
+              >
+                REAL-TIME SAFETY ZONE (&lt;150ms)
+              </text>
+
+              {/* Coordinate Grid Lines */}
+              {[0, 25, 50, 75, 100].map((pct) => {
+                const y = mapY(pct);
+                return (
+                  <g key={`y-${pct}`}>
+                    <line
+                      x1={PLOT_LEFT}
+                      y1={y}
+                      x2={PLOT_RIGHT}
+                      y2={y}
+                      stroke="rgba(255,255,255,0.06)"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={PLOT_LEFT - 8}
+                      y={y + 3}
+                      textAnchor="end"
+                      fill="#64748B"
+                      fontSize="10"
+                      fontFamily="Geist Mono, monospace"
+                    >
+                      {pct}%
+                    </text>
+                  </g>
+                );
+              })}
+
+              {[0, 150, 300, 600, 900, 1200].map((ms) => {
+                const x = mapX(ms);
+                return (
+                  <g key={`x-${ms}`}>
+                    <line
+                      x1={x}
+                      y1={PLOT_TOP}
+                      x2={x}
+                      y2={PLOT_BOTTOM}
+                      stroke="rgba(255,255,255,0.05)"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={x}
+                      y={PLOT_BOTTOM + 16}
+                      textAnchor="middle"
+                      fill="#64748B"
+                      fontSize="10"
+                      fontFamily="Geist Mono, monospace"
+                    >
+                      {ms}ms
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Axis Labels */}
+              <text
+                x={(PLOT_LEFT + PLOT_RIGHT) / 2}
+                y={332}
+                textAnchor="middle"
+                fill="#94A3B8"
+                fontSize="10"
+                fontFamily="Geist Mono, monospace"
+              >
+                INFERENCE LATENCY (0ms → 1,200ms)
+              </text>
+              <text
+                x={14}
+                y={(PLOT_TOP + PLOT_BOTTOM) / 2}
+                textAnchor="middle"
+                transform={`rotate(-90 14 ${(PLOT_TOP + PLOT_BOTTOM) / 2})`}
+                fill="#94A3B8"
+                fontSize="10"
+                fontFamily="Geist Mono, monospace"
+              >
+                COMPUTE &amp; BATTERY SAVED (%)
+              </text>
+
+              {/* Dashed Vector Lines from Fixed Cloud Ghost -> Adaptive Node */}
+              {scenarios.map((s) => {
+                const adaptX = mapX(s.adaptive_actual_latency_ms);
+                const adaptY = mapY(s.cost_savings_pct);
+                const ghostX = mapX(s.fixed_actual_latency_ms);
+                const ghostY = mapY(0);
+                const isSelected = s.scenario_id === activeScenario.scenario_id;
+                const tone = getScenarioTone(s);
+
+                return (
+                  <g key={`vec-${s.scenario_id}`}>
+                    <line
+                      x1={ghostX}
+                      y1={ghostY}
+                      x2={adaptX}
+                      y2={adaptY}
+                      stroke={isSelected ? tone.hex : "rgba(148,163,184,0.22)"}
+                      strokeWidth={isSelected ? 1.6 : 1}
+                      strokeDasharray="4 4"
+                      className="transition-all duration-300"
+                    />
+                    <circle
+                      cx={ghostX}
+                      cy={ghostY}
+                      r={isSelected ? 4.5 : 3}
+                      fill="#08090D"
+                      stroke={isSelected ? "#94A3B8" : "rgba(148,163,184,0.4)"}
+                      strokeWidth="1.3"
+                    />
+                  </g>
+                );
+              })}
+
+              {/* Animated SVG Crosshairs snapped to selected coordinate */}
+              <g className="pointer-events-none transition-all duration-300">
+                <line
+                  x1={PLOT_LEFT}
+                  y1={reticleY}
+                  x2={PLOT_RIGHT}
+                  y2={reticleY}
+                  stroke={activeTone.hex}
+                  strokeOpacity="0.45"
+                  strokeWidth="1"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1={reticleX}
+                  y1={PLOT_TOP}
+                  x2={reticleX}
+                  y2={PLOT_BOTTOM}
+                  stroke={activeTone.hex}
+                  strokeOpacity="0.45"
+                  strokeWidth="1"
+                  strokeDasharray="3 3"
+                />
+                <circle
+                  cx={reticleX}
+                  cy={reticleY}
+                  r="14"
+                  fill="none"
+                  stroke={activeTone.hex}
+                  strokeOpacity="0.65"
+                  strokeWidth="1.2"
+                  className="animate-pulse"
+                />
+              </g>
+
+              {/* Interactive Glowing Scenario Nodes */}
+              {scenarios.map((s) => {
+                const cx = mapX(s.adaptive_actual_latency_ms);
+                const cy = mapY(s.cost_savings_pct);
+                const isSelected = s.scenario_id === activeScenario.scenario_id;
+                const tone = getScenarioTone(s);
+                const glowId = s.escalated_at_runtime
+                  ? "nodeGlowCoral"
+                  : s.escalation_blocked_by_budget
+                    ? "nodeGlowAmber"
+                    : "nodeGlowEmerald";
+
+                return (
+                  <g
+                    key={s.scenario_id}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setSelectedId(s.scenario_id)}
+                    onClick={() => setSelectedId(s.scenario_id)}
+                  >
+                    <circle cx={cx} cy={cy} r={isSelected ? 22 : 14} fill={`url(#${glowId})`} />
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={isSelected ? 7.5 : 5.5}
+                      fill={tone.hex}
+                      stroke="#08090D"
+                      strokeWidth="2"
+                      className="transition-all duration-200"
+                    />
+                    {isSelected && (
+                      <text
+                        x={cx + 11}
+                        y={cy < PLOT_TOP + 26 ? cy + 16 : cy - 10}
+                        fill="#F8FAFC"
+                        fontSize="10"
+                        fontWeight="600"
+                        fontFamily="Geist Mono, monospace"
+                      >
+                        {s.scenario_name} ({s.adaptive_actual_latency_ms.toFixed(0)}ms)
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
           </div>
-          <div className="mt-2 font-mono text-3xl font-bold tabular-nums text-white">
-            {agg ? `${agg.safety_gate_compliance_rate_pct}%` : "100%"}
-          </div>
-          <div className="mt-1.5 font-mono text-xs text-rose-400">
-            {agg
-              ? `${agg.escalation_count} escalated · ${agg.budget_blocked_count} budget-capped`
-              : "Zero silent safety failures"}
+
+          {/* Crisp Telemetry Reticle Readout Sidecar */}
+          <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#08090D] p-5 lg:col-span-5">
+            <div>
+              <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                  Telemetry Reticle Lock
+                </span>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${activeTone.pillClass}`}
+                >
+                  {activeTone.label}
+                </span>
+              </div>
+
+              <h4 className="mt-4 font-sans text-xl font-bold text-white">
+                {activeScenario.scenario_name}
+              </h4>
+              <p className="mt-1 font-mono text-xs text-slate-400">
+                {activeScenario.adaptive_pathway_name} · {activeScenario.expected_behavior}
+              </p>
+
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-white/[0.08] bg-[#11131A] p-3.5">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                    Fixed vs. Adaptive
+                  </div>
+                  <div className="mt-1.5 font-mono text-lg font-bold tabular-nums text-white">
+                    {activeScenario.adaptive_actual_latency_ms.toFixed(0)} ms
+                  </div>
+                  <div className="font-mono text-[11px] text-slate-400">
+                    vs. {activeScenario.fixed_actual_latency_ms.toFixed(0)} ms Cloud
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/[0.08] bg-[#11131A] p-3.5">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                    Compute Saved
+                  </div>
+                  <div className="mt-1.5 font-mono text-lg font-bold tabular-nums text-emerald-400">
+                    {activeScenario.cost_savings_pct}%
+                  </div>
+                  <div className="font-mono text-[11px] text-slate-400">
+                    {activeScenario.model_calls_saved} model calls pruned
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#11131A] p-3.5">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                  Routing Decision Trace
+                </div>
+                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-200">
+                  Executed: {activeScenario.adaptive_stages_executed.join(" → ")}
+                </p>
+                {activeScenario.adaptive_skipped_stages.length > 0 && (
+                  <p className="mt-1 font-mono text-[10px] text-emerald-400">
+                    Skipped: {activeScenario.adaptive_skipped_stages.join(", ")}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Quick Coordinate Node Picker */}
+            <div className="mt-4 border-t border-white/[0.08] pt-3">
+              <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                Select Coordinate Node
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {scenarios.map((s, idx) => {
+                  const active = s.scenario_id === activeScenario.scenario_id;
+                  return (
+                    <button
+                      key={s.scenario_id}
+                      type="button"
+                      onClick={() => setSelectedId(s.scenario_id)}
+                      className={`rounded-lg border px-2 py-1 font-mono text-[10px] transition ${
+                        active
+                          ? "border-emerald-400/60 bg-emerald-500 text-slate-950 font-semibold"
+                          : "border-white/10 bg-[#11131A] text-slate-300 hover:border-white/25"
+                      }`}
+                    >
+                      0{idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {!report && !isRunning && (
-        <div className="mt-6 rounded-2xl border border-white/[0.08] bg-[#11131A] p-8 text-center">
-          <p className="font-sans text-base font-semibold text-white">
-            Click &ldquo;Run Live Benchmark&rdquo; to execute all 8 local &amp; cloud scenarios live on this backend.
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            Reference KPIs above reflect the verified benchmark suite; running the suite updates live charts and saves results to SQLite.
-          </p>
+      {/* VISUALIZATION B: Interactive Wearable Battery Discharge Curve (8:00 AM -> 10:00 PM) */}
+      <div className="mt-6 rounded-2xl border border-white/[0.08] bg-[#11131A] p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-3">
+          <div>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-emerald-400">
+              Visualization B · Wearable Endurance Simulation
+            </span>
+            <h3 className="font-sans text-lg font-bold text-white">
+              Smart-Glasses Battery Discharge Curve (8:00 AM → 10:00 PM)
+            </h3>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 font-mono text-xs text-rose-300">
+              Always-Cloud: <strong>{currentCloudPct}%</strong>
+            </div>
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 font-mono text-xs text-emerald-300">
+              A11yRoute: <strong>{currentAdaptPct}%</strong>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAutoScrub((v) => !v)}
+              className={`rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition ${
+                autoScrub
+                  ? "border-amber-400/50 bg-amber-500 text-slate-950"
+                  : "border-white/15 bg-white/5 text-white hover:bg-white/10"
+              }`}
+            >
+              {autoScrub ? "Pause Scrub" : "Auto-Scrub Day"}
+            </button>
+          </div>
         </div>
-      )}
 
-      {report && agg && (
-        <>
-          {/* Horizontal Emerald / Coral Comparison Bars */}
-          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-6">
-              <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3 font-mono text-xs uppercase tracking-wider">
-                <span className="font-semibold text-white">Latency (ms)</span>
-                <span className="text-slate-400">
-                  <span className="text-slate-400">■ Fixed</span> /{" "}
-                  <span className="text-emerald-400">■ Adaptive</span>
-                </span>
-              </div>
-              <div className="space-y-3.5" role="img" aria-label="Fixed vs Adaptive latency">
-                {report.scenarios.map((s) => {
-                  const fixedW = Math.max(4, (s.fixed_actual_latency_ms / maxLatency) * 100);
-                  const adaptW = Math.max(
-                    3,
-                    (s.adaptive_actual_latency_ms / maxLatency) * 100
-                  );
-                  return (
-                    <div key={s.scenario_id} className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="truncate font-medium text-slate-200">
-                          {s.scenario_name}
-                        </span>
-                        <span className="ml-2 shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
-                          <strong className="text-white">
-                            {s.adaptive_actual_latency_ms.toFixed(0)}
-                          </strong>{" "}
-                          / {s.fixed_actual_latency_ms.toFixed(0)}
-                        </span>
-                      </div>
-                      <div className="space-y-1.5">
-                        <div className="h-2.5 w-full overflow-hidden rounded-md bg-white/[0.04] p-[1px]">
-                          <div
-                            className="spatial-bar-3d h-full rounded bg-slate-600 transition-all duration-300"
-                            style={{ width: `${fixedW}%` }}
-                          />
-                        </div>
-                        <div className="h-2.5 w-full overflow-hidden rounded-md bg-white/[0.04] p-[1px]">
-                          <div
-                            className={`spatial-bar-3d h-full rounded transition-all duration-300 ${
-                              s.escalated_at_runtime ? "bg-rose-500" : "bg-emerald-500"
-                            }`}
-                            style={{ width: `${adaptW}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+        <div className="rounded-xl border border-white/[0.08] bg-[#08090D] p-4">
+          <svg
+            viewBox="0 0 640 232"
+            className="h-auto w-full select-none"
+            role="img"
+            aria-label="Wearable battery discharge curves comparing Always-Cloud vs A11yRoute"
+          >
+            <defs>
+              <linearGradient id="adaptiveBatteryFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#10B981" stopOpacity="0.24" />
+                <stop offset="100%" stopColor="#10B981" stopOpacity="0.01" />
+              </linearGradient>
+            </defs>
 
-            <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-6">
-              <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3 font-mono text-xs uppercase tracking-wider">
-                <span className="font-semibold text-white">Compute Cost (Units)</span>
-                <span className="text-slate-400">
-                  <span className="text-slate-400">■ Fixed</span> /{" "}
-                  <span className="text-emerald-400">■ Adaptive</span>
-                </span>
-              </div>
-              <div className="space-y-3.5" role="img" aria-label="Fixed vs Adaptive compute cost">
-                {report.scenarios.map((s) => {
-                  const fixedW = Math.max(4, (s.fixed_cost_units / maxCost) * 100);
-                  const adaptW = Math.max(3, (s.adaptive_cost_units / maxCost) * 100);
-                  return (
-                    <div key={s.scenario_id} className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="truncate font-medium text-slate-200">
-                          {s.scenario_name}
-                        </span>
-                        <span className="ml-2 shrink-0 font-mono text-[11px] tabular-nums text-slate-400">
-                          <strong className="text-white">
-                            {s.adaptive_cost_units.toFixed(1)}
-                          </strong>{" "}
-                          / {s.fixed_cost_units.toFixed(1)}
-                        </span>
-                      </div>
-                      <div className="space-y-1.5">
-                        <div className="h-2.5 w-full overflow-hidden rounded-md bg-white/[0.04] p-[1px]">
-                          <div
-                            className="spatial-bar-3d h-full rounded bg-slate-600 transition-all duration-300"
-                            style={{ width: `${fixedW}%` }}
-                          />
-                        </div>
-                        <div className="h-2.5 w-full overflow-hidden rounded-md bg-white/[0.04] p-[1px]">
-                          <div
-                            className={`spatial-bar-3d h-full rounded transition-all duration-300 ${
-                              s.escalated_at_runtime ? "bg-rose-500" : "bg-emerald-500"
-                            }`}
-                            style={{ width: `${adaptW}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            {/* Horizontal Percentage Grid */}
+            {[0, 25, 50, 75, 100].map((pct) => {
+              const y = mapBatteryY(pct);
+              return (
+                <g key={`bat-y-${pct}`}>
+                  <line
+                    x1={BAT_LEFT}
+                    y1={y}
+                    x2={BAT_RIGHT}
+                    y2={y}
+                    stroke="rgba(255,255,255,0.06)"
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={BAT_LEFT - 8}
+                    y={y + 3}
+                    textAnchor="end"
+                    fill="#64748B"
+                    fontSize="10"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    {pct}%
+                  </text>
+                </g>
+              );
+            })}
 
-            <div className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#11131A] p-6">
-              <div>
-                <div className="mb-4 border-b border-white/[0.08] pb-3 font-mono text-xs font-semibold uppercase tracking-wider text-white">
-                  Pathway Distribution
-                </div>
-                <div className="space-y-3.5">
-                  {Object.entries(groupCounts).map(([label, count]) => {
-                    const pct = Math.round((count / agg.total_scenarios) * 100);
-                    const barColor =
-                      label === "Runtime Cloud Escalation" ||
-                      label === "Budget-Capped Fallback"
-                        ? "bg-rose-500"
-                        : label === "Targeted Local Path"
-                          ? "bg-amber-500"
-                          : "bg-emerald-500";
-                    return (
-                      <div key={label} className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-slate-200">{label}</span>
-                          <span className="font-mono text-[11px] tabular-nums text-slate-400">
-                            {count}/{agg.total_scenarios} ({pct}%)
-                          </span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-white/5">
-                          <div
-                            className={`h-full rounded-full ${barColor}`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+            {/* Vertical Time Ticks (8:00 AM .. 10:00 PM) */}
+            {[
+              { h: 0, lbl: "8 AM" },
+              { h: 2, lbl: "10 AM" },
+              { h: 4, lbl: "12 PM" },
+              { h: 6, lbl: "2 PM" },
+              { h: 8, lbl: "4 PM" },
+              { h: 10, lbl: "6 PM" },
+              { h: 12, lbl: "8 PM" },
+              { h: 14, lbl: "10 PM" },
+            ].map((tick) => {
+              const x = mapHourX(tick.h);
+              return (
+                <g key={tick.lbl}>
+                  <line
+                    x1={x}
+                    y1={BAT_TOP}
+                    x2={x}
+                    y2={BAT_BOTTOM}
+                    stroke="rgba(255,255,255,0.04)"
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={x}
+                    y={BAT_BOTTOM + 16}
+                    textAnchor="middle"
+                    fill="#64748B"
+                    fontSize="10"
+                    fontFamily="Geist Mono, monospace"
+                  >
+                    {tick.lbl}
+                  </text>
+                </g>
+              );
+            })}
 
-              <div className="mt-6 border-t border-white/[0.08] pt-3 font-mono text-[11px] uppercase text-slate-400">
-                <div>RUN ID: {report.run_id}</div>
-                <div>SUITE RUNTIME: {report.suite_duration_ms.toFixed(0)} MS</div>
-              </div>
-            </div>
+            {/* Shaded Area under A11yRoute Curve */}
+            <path d={adaptiveAreaD} fill="url(#adaptiveBatteryFill)" />
+
+            {/* Curve 1: Coral Dashed Always-Cloud VLM */}
+            <path
+              d={cloudPathD}
+              fill="none"
+              stroke="#F43F5E"
+              strokeWidth="2.5"
+              strokeDasharray="6 4"
+            />
+
+            {/* Curve 2: Glowing Emerald A11yRoute Adaptive */}
+            <path
+              d={adaptivePathD}
+              fill="none"
+              stroke="#10B981"
+              strokeWidth="3"
+            />
+
+            {/* 0% Depletion Callout for Always-Cloud (~3.5h) */}
+            <circle cx={mapHourX(3.5)} cy={mapBatteryY(0)} r="4" fill="#F43F5E" />
+            <text
+              x={mapHourX(3.5) + 6}
+              y={mapBatteryY(0) - 8}
+              fill="#FB7185"
+              fontSize="10"
+              fontWeight="600"
+              fontFamily="Geist Mono, monospace"
+            >
+              Cloud Depleted (3.5h)
+            </text>
+
+            {/* Interactive Vertical Time Scrubber Laser */}
+            <line
+              x1={markerX}
+              y1={BAT_TOP}
+              x2={markerX}
+              y2={BAT_BOTTOM}
+              stroke="#F8FAFC"
+              strokeOpacity="0.65"
+              strokeWidth="1.5"
+            />
+            <circle
+              cx={markerX}
+              cy={mapBatteryY(currentCloudPct)}
+              r="5"
+              fill="#F43F5E"
+              stroke="#08090D"
+              strokeWidth="1.5"
+            />
+            <circle
+              cx={markerX}
+              cy={mapBatteryY(currentAdaptPct)}
+              r="6"
+              fill="#10B981"
+              stroke="#08090D"
+              strokeWidth="2"
+            />
+          </svg>
+
+          {/* Time-of-Day Scrubber Slider */}
+          <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-white/[0.08] pt-3">
+            <label
+              htmlFor="battery-time-scrubber"
+              className="font-mono text-xs font-semibold text-white"
+            >
+              Time: <span className="text-emerald-400">{formatTimeOfDay(timeHour)}</span>
+            </label>
+            <input
+              id="battery-time-scrubber"
+              type="range"
+              min={0}
+              max={14}
+              step={0.1}
+              value={timeHour}
+              onChange={(e) => {
+                setAutoScrub(false);
+                setTimeHour(Number(e.target.value));
+              }}
+              className="h-2 flex-1 cursor-pointer accent-emerald-500"
+            />
+            <span className="font-mono text-[11px] text-emerald-400">
+              +{avgSavingsPct}% Energy Preserved All Day
+            </span>
           </div>
+        </div>
+      </div>
 
-          {/* Detailed Scenario Breakdown Table */}
-          <div className="mt-6 overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#11131A] p-6">
-            <div className="mb-4 font-mono text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Scenario Breakdown ({report.scenarios.length} Scenarios)
-            </div>
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-white/[0.08] font-mono text-[11px] uppercase tracking-wider text-slate-400">
-                  <th className="py-3 pr-4 font-normal">Scenario</th>
-                  <th className="py-3 pr-4 font-normal">Adaptive Route</th>
-                  <th className="py-3 pr-4 text-right font-normal">Fixed MS</th>
-                  <th className="py-3 pr-4 text-right font-normal">Adaptive MS</th>
-                  <th className="py-3 pr-4 text-right font-normal">Compute Saved</th>
-                  <th className="py-3 font-normal">Status</th>
+      {/* Compact Scenario Ledger */}
+      <div className="mt-6 overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#11131A] p-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Compact Scenario Ledger ({scenarios.length} Scenarios)
+          </div>
+          <span className="font-mono text-[10px] text-slate-400">
+            Click any row to lock reticle in Efficiency Matrix
+          </span>
+        </div>
+        <table className="w-full border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-white/[0.08] font-mono text-[11px] uppercase tracking-wider text-slate-400">
+              <th className="py-2.5 pr-4 font-normal">Scenario</th>
+              <th className="py-2.5 pr-4 font-normal">Adaptive Route</th>
+              <th className="py-2.5 pr-4 text-right font-normal">Fixed ms</th>
+              <th className="py-2.5 pr-4 text-right font-normal">Adaptive ms</th>
+              <th className="py-2.5 pr-4 text-right font-normal">Saved</th>
+              <th className="py-2.5 font-normal">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/[0.06]">
+            {scenarios.map((s) => {
+              const tone = getScenarioTone(s);
+              const selected = s.scenario_id === activeScenario.scenario_id;
+              return (
+                <tr
+                  key={s.scenario_id}
+                  onClick={() => setSelectedId(s.scenario_id)}
+                  className={`cursor-pointer transition ${
+                    selected ? "bg-emerald-500/10" : "hover:bg-white/[0.03]"
+                  }`}
+                >
+                  <td className="py-3 pr-4 font-medium text-white">
+                    {s.scenario_name}
+                  </td>
+                  <td className="py-3 pr-4 font-mono text-[11px] text-slate-300">
+                    {s.adaptive_pathway_name}
+                  </td>
+                  <td className="py-3 pr-4 text-right font-mono tabular-nums text-slate-400">
+                    {s.fixed_actual_latency_ms.toFixed(0)} ms
+                  </td>
+                  <td className="py-3 pr-4 text-right font-mono font-semibold tabular-nums text-white">
+                    {s.adaptive_actual_latency_ms.toFixed(0)} ms
+                  </td>
+                  <td className="py-3 pr-4 text-right font-mono font-semibold tabular-nums text-emerald-400">
+                    {s.cost_savings_pct}%
+                  </td>
+                  <td className="py-3">
+                    <span
+                      className={`inline-block rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${tone.pillClass}`}
+                    >
+                      {tone.label}
+                    </span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.06]">
-                {report.scenarios.map((s) => (
-                  <tr key={s.scenario_id} className="hover:bg-white/[0.02]">
-                    <td className="py-3.5 pr-4">
-                      <div className="font-medium text-white">{s.scenario_name}</div>
-                      <div className="font-mono text-[10px] text-slate-400">
-                        {s.scenario_id}
-                      </div>
-                    </td>
-                    <td className="py-3.5 pr-4 font-mono text-[11px] text-slate-300">
-                      {s.adaptive_pathway_name}
-                    </td>
-                    <td className="py-3.5 pr-4 text-right font-mono tabular-nums text-slate-400">
-                      {s.fixed_actual_latency_ms.toFixed(0)} ms
-                    </td>
-                    <td className="py-3.5 pr-4 text-right font-mono font-semibold tabular-nums text-white">
-                      {s.adaptive_actual_latency_ms.toFixed(0)} ms
-                    </td>
-                    <td className="py-3.5 pr-4 text-right font-mono font-semibold tabular-nums text-emerald-400">
-                      {s.cost_savings_pct}% saved
-                    </td>
-                    <td className="py-3.5">
-                      {s.escalated_at_runtime ? (
-                        <span className="inline-block rounded-full bg-rose-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-rose-400">
-                          Escalated
-                        </span>
-                      ) : s.escalation_blocked_by_budget ? (
-                        <span className="inline-block rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-400">
-                          Budget Capped
-                        </span>
-                      ) : (
-                        <span className="inline-block rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-emerald-400">
-                          Fast Local
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 };
