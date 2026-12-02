@@ -9,6 +9,8 @@ from typing import List, Optional
 
 from PIL import Image
 
+from app.adapters.vision import describe_spatial_direction
+
 from app.benchmarking.tracker import BenchmarkTracker
 from app.budget.manager import BudgetManager
 from app.execution.engine import ExecutionBundle, ExecutionEngine
@@ -209,14 +211,18 @@ class OrchestrationEngine:
         if bundle.vision_output is not None:
             if has_vision:
                 counts = Counter(d.label for d in bundle.vision_output.detections)
+                top_det = bundle.vision_output.detections[0]
                 top_conf = max(d.confidence for d in bundle.vision_output.detections)
+                bearing = describe_spatial_direction(
+                    top_det.bbox, bundle.vision_output.image_width
+                )
                 items = [
                     f"{cnt} {lbl}" if cnt > 1 else f"1 {lbl}"
                     for lbl, cnt in counts.most_common(5)
                 ]
                 parts.append(
                     f"Fast-path object scan detected {', '.join(items)} "
-                    f"(top confidence {int(round(top_conf * 100))}%)."
+                    f"({top_det.label} {bearing}, top confidence {int(round(top_conf * 100))}%)."
                 )
             elif not (is_webcam and has_ocr):
                 parts.append("Object detector found 0 recognizable COCO objects in frame.")

@@ -43,7 +43,7 @@ class Settings(BaseSettings):
         description="Path to local YOLOv8n weights file",
     )
     yolo_conf_threshold: float = Field(
-        default=0.50, ge=0.05, le=0.95, description="Confidence threshold for YOLOv8n detections"
+        default=0.38, ge=0.05, le=0.95, description="Confidence threshold for YOLO object detections"
     )
     max_upload_bytes: int = Field(
         default=10 * 1024 * 1024, ge=1024, description="Maximum uploaded image size in bytes"
