@@ -2,18 +2,25 @@
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=True)
+load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
+
 from app.api.routes import router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.orchestrator.engine import OrchestrationEngine
+import app.services.vlm  # noqa: F401 - activates native x-goog-api-key Gemini VLM wiring
 
+get_settings.cache_clear()
 settings = get_settings()
 logger = setup_logging(settings.log_level)
 
