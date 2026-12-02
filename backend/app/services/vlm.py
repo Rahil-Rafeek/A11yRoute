@@ -11,6 +11,7 @@ import httpx
 from dotenv import load_dotenv
 from PIL import Image
 
+import app.services.detector  # noqa: F401 - activates Node 1 YOLOWorld assistive upgrade
 from app.adapters.vlm import (
     VlmReasonerAdapter,
     _encode_image_base64,
@@ -32,10 +33,12 @@ get_settings.cache_clear()
 
 logger = logging.getLogger("a11yroute.services.vlm")
 GEMINI_ENGINE_LABEL = "gemini-2.5-flash"
-GEMINI_GENERATE_ENDPOINT = (
-    "https://generativelanguage.googleapis.com/v1beta/models/"
-    "gemini-2.5-flash:generateContent"
+GEMINI_FALLBACK_MODELS = (
+    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite",
 )
+_UNAVAILABLE_404_MODELS: set[str] = set()
 
 _orig_init = VlmReasonerAdapter.__init__
 
@@ -129,27 +132,57 @@ def _native_call_gemini(
             }
         )
 
+    configured_model = (os.getenv("GEMINI_MODEL") or GEMINI_ENGINE_LABEL).strip()
+    raw_candidates = list(dict.fromkeys([configured_model, *GEMINI_FALLBACK_MODELS]))
+    candidate_models = [m for m in raw_candidates if m not in _UNAVAILABLE_404_MODELS] or raw_candidates
     headers = {
         "Content-Type": "application/json",
-        "x-goog-api-key": api_key,
     }
+
+    last_error = "no Gemini model candidates"
+    data = None
+    active_model = candidate_models[0]
+
     with httpx.Client(timeout=self._timeout) as client:
-        resp = client.post(
-            GEMINI_GENERATE_ENDPOINT,
-            headers=headers,
-            json={
-                "contents": [{"parts": parts}],
-                "generationConfig": {"temperature": 0.2},
-            },
-        )
-        resp.raise_for_status()
-        data = resp.json()
+        for model_name in candidate_models:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model_name}:generateContent?key={api_key.strip()}"
+            )
+            resp = client.post(
+                url,
+                headers=headers,
+                json={
+                    "contents": [{"parts": parts}],
+                    "generationConfig": {"temperature": 0.2},
+                },
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                active_model = model_name
+                break
+            body_preview = resp.text[:600]
+            logger.warning(
+                "Gemini API HTTP %s for model=%s: %s",
+                resp.status_code,
+                model_name,
+                body_preview,
+            )
+            last_error = f"HTTP {resp.status_code} on {model_name}: {body_preview}"
+            if resp.status_code == 404:
+                _UNAVAILABLE_404_MODELS.add(model_name)
+            else:
+                break
+
+    if data is None:
+        raise RuntimeError(last_error)
 
     raw_text = str(data["candidates"][0]["content"]["parts"][0]["text"]).strip()
     parsed = _extract_json_or_fallback(raw_text)
     normalized = self._normalize_api_payload(parsed)
+    normalized["engine"] = active_model
     normalized["reasoning_summary"] = (
-        f"Active engine: {GEMINI_ENGINE_LABEL} — {normalized['reasoning_summary']}"
+        f"Active engine: {active_model} — {normalized['reasoning_summary']}"
     )
     return normalized
 
@@ -179,8 +212,9 @@ def _native_reason(
                 escalation_reasons=reasons,
             )
             elapsed_ms = round((time.perf_counter() - start) * 1000.0, 2)
+            active_engine = str(api_result.get("engine") or GEMINI_ENGINE_LABEL)
             sources = self._collect_evidence_sources(
-                image, vision_output, ocr_output, GEMINI_ENGINE_LABEL
+                image, vision_output, ocr_output, active_engine
             )
             if "gemini_api" not in sources:
                 sources.append("gemini_api")
@@ -191,12 +225,12 @@ def _native_reason(
                 primary_objects=api_result.get("primary_objects", []),
                 safety_warnings=api_result["safety_warnings"],
                 evidence_sources=sources,
-                provider_mode=GEMINI_ENGINE_LABEL,
+                provider_mode=active_engine,
                 inference_latency_ms=elapsed_ms,
             )
         except Exception as exc:
             logger.warning(
-                "Gemini x-goog-api-key call unavailable (%s); falling back.",
+                "Gemini ?key= VLM call failed (%s); falling back.",
                 exc,
             )
 
@@ -218,4 +252,4 @@ VlmReasonerAdapter._build_grounded_prompt = _native_build_grounded_prompt  # typ
 VlmReasonerAdapter._call_gemini = _native_call_gemini  # type: ignore[method-assign]
 VlmReasonerAdapter.reason = _native_reason  # type: ignore[method-assign]
 
-__all__ = ["GEMINI_ENGINE_LABEL", "GEMINI_GENERATE_ENDPOINT", "VlmReasonerAdapter"]
+__all__ = ["GEMINI_ENGINE_LABEL", "GEMINI_FALLBACK_MODELS", "VlmReasonerAdapter"]
