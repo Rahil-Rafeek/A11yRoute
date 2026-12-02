@@ -13,6 +13,16 @@ from app.schemas.task import OcrLine, OcrOutput
 
 logger = logging.getLogger("a11yroute.adapters.ocr")
 MIN_OCR_LINE_CONFIDENCE = 0.68
+WEBCAM_MIN_OCR_CONFIDENCE = 0.72
+
+
+def _is_valid_alnum_text(text: str) -> bool:
+    """Validate that extracted webcam OCR contains meaningful alphanumeric content (>= 3 chars)."""
+    alnum_count = sum(1 for ch in text if ch.isalnum())
+    if alnum_count < 3:
+        return False
+    # Reject lines dominated by random punctuation or symbols
+    return alnum_count >= max(3, int(len(text.replace(" ", "")) * 0.55))
 
 
 class OcrReaderAdapter:
@@ -39,7 +49,12 @@ class OcrReaderAdapter:
             logger.info("Lazily initialized RapidOCR (PP-OCR ONNX) in %.2f ms", load_ms)
             return self._ocr, load_ms
 
-    def read(self, image: Image.Image) -> OcrOutput:
+    def read(
+        self,
+        image: Image.Image,
+        min_confidence: Optional[float] = None,
+        strict_alnum: bool = False,
+    ) -> OcrOutput:
         """Extract text lines, bounding boxes, and confidences from a PIL image."""
         rgb_image = image.convert("RGB") if image.mode != "RGB" else image
         enhanced = ImageEnhance.Contrast(rgb_image).enhance(1.25)
@@ -51,14 +66,21 @@ class OcrReaderAdapter:
         raw_result, _elapse = ocr_engine(bgr_array)
         inference_ms = round((time.perf_counter() - infer_start) * 1000.0, 2)
 
+        conf_floor = (
+            min_confidence
+            if min_confidence is not None
+            else (WEBCAM_MIN_OCR_CONFIDENCE if strict_alnum else MIN_OCR_LINE_CONFIDENCE)
+        )
         lines: List[OcrLine] = []
         if raw_result:
             for item in raw_result:
                 polygon, raw_text, raw_conf = item[0], str(item[1]), float(item[2])
                 text_clean = raw_text.strip()
                 conf_clamped = round(min(max(raw_conf, 0.0), 1.0), 4)
-                # Filter noisy single-character artifacts and low-confidence fragments
-                if conf_clamped < MIN_OCR_LINE_CONFIDENCE or len(text_clean) < 2:
+                # Filter noisy fragments and low-confidence detections
+                if conf_clamped < conf_floor or len(text_clean) < 2:
+                    continue
+                if strict_alnum and not _is_valid_alnum_text(text_clean):
                     continue
                 xs = [float(pt[0]) for pt in polygon]
                 ys = [float(pt[1]) for pt in polygon]

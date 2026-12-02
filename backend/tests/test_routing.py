@@ -125,3 +125,13 @@ def test_webcam_source_schedules_dual_local_perception_when_budget_allows() -> N
     assert "yolov8n_detector" in ultra_ids
     assert "paddleocr_reader" not in ultra_ids
 
+
+def test_ocr_strict_alnum_validation_rejects_short_or_symbol_noise() -> None:
+    from app.adapters.ocr import _is_valid_alnum_text
+
+    assert _is_valid_alnum_text("EXIT") is True
+    assert _is_valid_alnum_text("500mg") is True
+    assert _is_valid_alnum_text("AB") is False
+    assert _is_valid_alnum_text("!!@@##") is False
+    assert _is_valid_alnum_text("---a1---") is False
+

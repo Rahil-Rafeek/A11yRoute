@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api } from "../api/client";
 import type {
   SystemMetrics,
@@ -6,7 +7,10 @@ import type {
   TaskRequestPayload,
 } from "../types/a11yroute";
 import { fetchSampleAsJpegFile } from "../utils/mediaUtils";
-import { formatHumanSpokenGuidance } from "../utils/speechGuidance";
+import {
+  formatHumanSpokenGuidance,
+  sanitizeForSpeech,
+} from "../utils/speechGuidance";
 import { ArchitecturePipelineBar } from "./ArchitecturePipelineBar";
 import { AudioSavingsPanel } from "./AudioSavingsPanel";
 import { RoutingLedgerPanel } from "./RoutingLedgerPanel";
@@ -58,7 +62,7 @@ export const TEST_CASE_SCENARIOS: TestCaseScenarioSpec[] = [
       max_latency_ms: 800,
       max_cost_units: 5.0,
       source: "static",
-      image_metadata: { low_light: false, motion_blur: false, high_clutter: false },
+      image_metadata: { low_light: true, motion_blur: false, high_clutter: false },
     },
   },
   {
@@ -167,13 +171,13 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
   }, []);
 
   const speakScenarioGuidance = useCallback(
-    (text: string, warnings: string[] = []) => {
-      if (!speechSupported || !text) return;
-      const spokenText =
-        warnings.length > 0 ? `${text} ${warnings[0]}` : text;
+    (text: string) => {
+      const clean = sanitizeForSpeech(text);
+      if (!speechSupported || !clean) return;
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(spokenText);
+      const utterance = new SpeechSynthesisUtterance(clean);
       utterance.rate = 1.0;
+      utterance.onstart = () => updateSpeakingState(true);
       utterance.onend = () => updateSpeakingState(false);
       utterance.onerror = () => updateSpeakingState(false);
       updateSpeakingState(true);
@@ -229,12 +233,15 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
         const result = await api.routeTaskWithImage(explicitPayload, jpegFile);
         if (clickToken !== reqTokenRef.current) return;
 
-        setScenarioResult(result);
+        const cleanGuidance = sanitizeForSpeech(formatHumanSpokenGuidance(result));
+        flushSync(() => {
+          setScenarioResult(result);
+          setIsRunning(false);
+        });
         onTelemetryRef.current?.();
 
-        const guidance = formatHumanSpokenGuidance(result).trim();
-        if (autoSpeakRef.current && guidance.length > 0) {
-          speakScenarioGuidance(guidance, result.safety_warnings || []);
+        if (autoSpeakRef.current && cleanGuidance.length > 0) {
+          speakScenarioGuidance(cleanGuidance);
         }
       } catch (err) {
         if (clickToken === reqTokenRef.current) {
@@ -286,7 +293,7 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
       updateSpeakingState(false);
       return;
     }
-    speakScenarioGuidance(humanGuidance, scenarioResult?.safety_warnings || []);
+    speakScenarioGuidance(humanGuidance);
   };
 
   const selectedSpec =

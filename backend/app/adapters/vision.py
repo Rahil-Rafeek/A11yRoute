@@ -97,7 +97,8 @@ class YoloDetectorAdapter:
             if boxes is not None and len(boxes) > 0:
                 for box in boxes:
                     cls_idx = int(box.cls[0])
-                    label = str(names.get(cls_idx, cls_idx)) if isinstance(names, dict) else str(names[cls_idx])
+                    raw_label = str(names.get(cls_idx, cls_idx)) if isinstance(names, dict) else str(names[cls_idx])
+                    label = " ".join(raw_label.strip().lower().split())
                     conf = round(float(box.conf[0]), 4)
                     xyxy = [round(float(coord), 1) for coord in box.xyxy[0].tolist()]
                     detections.append(

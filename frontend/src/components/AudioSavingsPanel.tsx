@@ -141,22 +141,6 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
         >
           &ldquo;{guidanceText}&rdquo;
         </p>
-
-        {result?.ocr_output?.full_text && (
-          <p className="mt-3 break-words font-mono text-[11px] leading-relaxed text-slate-400">
-            Detected OCR text: {result.ocr_output.full_text}
-          </p>
-        )}
-
-        {result?.safety_warnings && result.safety_warnings.length > 0 && (
-          <div className="mt-4 space-y-1 border-t border-rose-500/30 pt-3">
-            {result.safety_warnings.map((warn, i) => (
-              <p key={i} className="break-words font-mono text-xs text-rose-300">
-                [Warning] {warn}
-              </p>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Two Clean Metric Boxes */}

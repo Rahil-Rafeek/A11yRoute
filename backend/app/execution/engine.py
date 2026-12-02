@@ -284,7 +284,12 @@ class ExecutionEngine:
                     None,
                     None,
                 )
-            o_out = self.ocr_adapter.read(image)
+            is_webcam = request.source == "webcam"
+            o_out = self.ocr_adapter.read(
+                image,
+                min_confidence=0.72 if is_webcam else None,
+                strict_alnum=is_webcam,
+            )
             preview = o_out.full_text.replace("\n", " | ")
             if len(preview) > 100:
                 preview = preview[:97] + "..."
@@ -400,7 +405,7 @@ class ExecutionEngine:
         has_webcam_text = (
             ocr_output is not None
             and ocr_output.line_count > 0
-            and (ocr_output.avg_confidence or 0.0) >= OCR_CONFIDENCE_THRESHOLD
+            and (ocr_output.avg_confidence or 0.0) >= 0.72
         )
 
         # Rule A: low_vision_confidence
