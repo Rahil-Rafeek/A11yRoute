@@ -383,7 +383,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     [buildActivePayload, speakCompleteAsync, speakImmediate]
   );
 
-  // Instant first scan (~300ms warm-up); silent 500ms re-scan on empty frames; speak + 3-2-1s countdown on real detections
+  // Instant first scan (~300ms warm-up); silent 500ms re-scan on empty frames; speak + 2-1s countdown on real detections
   useEffect(() => {
     if (inputMode !== "webcam" || isPaused || !streamReady) {
       loopTokenRef.current += 1;
@@ -428,9 +428,9 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
           continue;
         }
 
-        // Real detection: run live 3 -> 2 -> 1 second countdown
+        // Real detection: run live 2 -> 1 second countdown
         setLoopStatus("cooldown");
-        for (let sec = 3; sec >= 1; sec--) {
+        for (let sec = 2; sec >= 1; sec--) {
           if (loopTokenRef.current !== myToken) break;
           setCooldownSeconds(sec);
           await new Promise((r) => setTimeout(r, 1000));
