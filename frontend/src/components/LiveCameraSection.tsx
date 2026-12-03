@@ -288,7 +288,8 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       if (!canvasRef.current) {
         canvasRef.current = document.createElement("canvas");
       }
-      const scale = Math.min(800 / video.videoWidth, 600 / video.videoHeight, 1);
+      const maxDim = Math.max(video.videoWidth, video.videoHeight);
+      const scale = maxDim > 640 ? 640 / maxDim : 1;
       const targetW = Math.max(1, Math.round(video.videoWidth * scale));
       const targetH = Math.max(1, Math.round(video.videoHeight * scale));
       const canvas = canvasRef.current;
@@ -339,7 +340,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         return { file: null, blurryMotion: true };
       }
 
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
       return {
         file: dataUrlToJpegFile(dataUrl, "webcam_frame.jpg"),
         blurryMotion: false,

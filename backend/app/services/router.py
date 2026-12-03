@@ -1,5 +1,7 @@
 """Universal salience & uncertainty gate for adaptive routing (Fast Local Exit vs Cloud VLM)."""
 
+import asyncio
+import concurrent.futures
 import threading
 from typing import List, Optional, Tuple
 
@@ -18,6 +20,8 @@ from app.schemas.task import (
     BudgetTier,
     ExecutionPlan,
     OcrOutput,
+    PlanEdge,
+    PlanNode,
     RiskAssessment,
     TaskCategory,
     TaskProfile,
@@ -200,7 +204,25 @@ def _salience_execute_plan(
     registry=None,
     image=None,
 ) -> ExecutionBundle:
-    """Thread-local budget injection plus VLM/3D-bearing spatial fusion."""
+    """Thread-local budget injection plus concurrent OCR+VLM escalation and spatial fusion."""
+    effective_plan = plan
+    deferred_ocr_node: Optional[PlanNode] = None
+    has_upfront_vlm = any(
+        n.component_id == "vlm_contextual_reasoner" for n in plan.nodes
+    )
+    if request.source == "webcam" and not has_upfront_vlm and image is not None:
+        ocr_nodes = [n for n in plan.nodes if n.component_id == "paddleocr_reader"]
+        has_yolo = any(n.component_id == "yolov8n_detector" for n in plan.nodes)
+        if ocr_nodes and has_yolo:
+            deferred_ocr_node = ocr_nodes[0]
+            effective_plan = plan.model_copy(
+                update={
+                    "nodes": [
+                        n for n in plan.nodes if n.component_id != "paddleocr_reader"
+                    ],
+                }
+            )
+
     prev_budget = getattr(_exec_tls, "current_budget", None)
     _exec_tls.current_budget = budget
     try:
@@ -208,7 +230,7 @@ def _salience_execute_plan(
             self,
             request=request,
             profile=profile,
-            plan=plan,
+            plan=effective_plan,
             risk=risk,
             budget=budget,
             registry=registry,
@@ -216,6 +238,27 @@ def _salience_execute_plan(
         )
     finally:
         _exec_tls.current_budget = prev_budget
+
+    # If Fast Local Exit skipped escalation cleanly, execute deferred webcam OCR so readable signs still surface
+    if (
+        deferred_ocr_node is not None
+        and bundle.ocr_output is None
+        and image is not None
+    ):
+        ocr_res, _, o_out, _ = self._execute_single_node(
+            node=deferred_ocr_node,
+            request=request,
+            profile=profile,
+            risk=risk,
+            image=image,
+            vision_output=bundle.vision_output,
+            ocr_output=None,
+            escalation_reasons=[],
+            triggered_by_escalation=False,
+        )
+        bundle.ocr_output = o_out
+        bundle.stages.insert(-1 if bundle.stages else 0, ocr_res)
+        bundle.plan.nodes.insert(-1 if bundle.plan.nodes else 0, deferred_ocr_node)
 
     # Fuse Cloud VLM semantic identity with YOLO's spatial bbox/bearing when unverified candidates existed
     if (
@@ -272,6 +315,26 @@ def _salience_execute_plan(
     return bundle
 
 
+async def _gather_ocr_and_vlm(ocr_fn, vlm_fn):
+    """Execute synchronous PP-OCRv4 and Cloud VLM concurrently via asyncio.to_thread."""
+    return await asyncio.gather(
+        asyncio.to_thread(ocr_fn),
+        asyncio.to_thread(vlm_fn),
+    )
+
+
+def _run_ocr_and_vlm_concurrently(ocr_fn, vlm_fn):
+    """Bridge asyncio.gather into synchronous ExecutionEngine cleanly across any caller context."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(_gather_ocr_and_vlm(ocr_fn, vlm_fn))
+
+    # Inside an active event loop thread, isolate asyncio.run in a worker thread cleanly
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(lambda: asyncio.run(_gather_ocr_and_vlm(ocr_fn, vlm_fn))).result()
+
+
 def _non_blocking_runtime_escalation(
     self: ExecutionEngine,
     plan: ExecutionPlan,
@@ -289,7 +352,7 @@ def _non_blocking_runtime_escalation(
     escalation_reasons: List[str],
     trigger_codes: List[str],
 ):
-    """Never block Node 3 VLM with Battery Saver cap whenever max_latency_ms >= 800."""
+    """Never block Node 3 VLM when max_latency_ms >= 800, and run OCR + VLM concurrently."""
     effective_budget = budget
     if budget.max_latency_ms >= 800:
         effective_budget = budget.model_copy(
@@ -308,6 +371,194 @@ def _non_blocking_runtime_escalation(
                 "max_cost_units": max(budget.max_cost_units, 12.0),
             }
         )
+
+    vlm_comp = registry.get("vlm_contextual_reasoner")
+    ocr_comp = registry.get("paddleocr_reader")
+    used_cost = sum(n.expected_cost_units for n in pre_verifier_nodes)
+    elapsed_ms = sum(r.measured_ms for r in executed_results)
+
+    strict_low_budget = (
+        effective_budget.tier == BudgetTier.LOW or effective_budget.max_latency_ms < 800
+    )
+    explicit_cap_exhausted = (
+        effective_budget.overridden_by_user
+        and not request.safety_critical
+        and vlm_comp is not None
+        and (
+            used_cost + vlm_comp.expected_cost_units > effective_budget.max_cost_units
+            or elapsed_ms + vlm_comp.expected_latency_ms > effective_budget.max_latency_ms
+        )
+    )
+
+    # Parallelize PP-OCRv4 and Cloud VLM whenever both need to execute during runtime escalation
+    if (
+        not strict_low_budget
+        and not explicit_cap_exhausted
+        and ocr_output is None
+        and image is not None
+        and ocr_comp is not None
+        and vlm_comp is not None
+    ):
+        reason_summary = "; ".join(escalation_reasons)
+        new_nodes = list(pre_verifier_nodes)
+        ocr_node = PlanNode(
+            step_index=len(new_nodes) + 1,
+            component_id=ocr_comp.id,
+            component_name=ocr_comp.name,
+            component_type=ocr_comp.component_type,
+            role_in_plan="Concurrent runtime-escalated text extraction",
+            availability_status=ocr_comp.availability_status,
+            expected_latency_ms=ocr_comp.expected_latency_ms,
+            expected_cost_units=ocr_comp.expected_cost_units,
+            selection_reason="Auto-triggered PP-OCRv4 in parallel with Cloud VLM during runtime escalation.",
+            depends_on=[n.component_id for n in new_nodes[-1:]] or [],
+            triggered_by_escalation=True,
+            escalation_reason=reason_summary,
+        )
+        new_nodes.append(ocr_node)
+
+        upstream_ids = [
+            n.component_id
+            for n in new_nodes
+            if n.component_id in {"yolov8n_detector", "paddleocr_reader"}
+        ]
+        if not upstream_ids:
+            upstream_ids = [new_nodes[-1].component_id]
+
+        escalated_node = PlanNode(
+            step_index=len(new_nodes) + 1,
+            component_id=vlm_comp.id,
+            component_name=vlm_comp.name,
+            component_type=vlm_comp.component_type,
+            role_in_plan="Concurrent runtime-escalated contextual synthesis",
+            availability_status=vlm_comp.availability_status,
+            expected_latency_ms=vlm_comp.expected_latency_ms,
+            expected_cost_units=vlm_comp.expected_cost_units,
+            selection_reason=f"Dynamically escalated in parallel: {reason_summary}",
+            depends_on=upstream_ids,
+            triggered_by_escalation=True,
+            escalation_reason=reason_summary,
+        )
+
+        def run_ocr_node():
+            return self._execute_single_node(
+                node=ocr_node,
+                request=request,
+                profile=profile,
+                risk=risk,
+                image=image,
+                vision_output=vision_output,
+                ocr_output=None,
+                escalation_reasons=escalation_reasons,
+                triggered_by_escalation=True,
+            )
+
+        def run_vlm_node():
+            return self._execute_single_node(
+                node=escalated_node,
+                request=request,
+                profile=profile,
+                risk=risk,
+                image=image,
+                vision_output=vision_output,
+                ocr_output=None,
+                escalation_reasons=escalation_reasons,
+                triggered_by_escalation=True,
+            )
+
+        ocr_tuple, vlm_tuple = _run_ocr_and_vlm_concurrently(run_ocr_node, run_vlm_node)
+        extra_ocr_stage, _, updated_ocr_output, _ = ocr_tuple
+        stage_res, _, _, vlm_out = vlm_tuple
+
+        # If keyless local fallback ran while OCR found readable lines, merge OCR lines instantaneously
+        if (
+            vlm_out is not None
+            and vlm_out.provider_mode == "local_evidence_synthesizer"
+            and updated_ocr_output is not None
+            and updated_ocr_output.line_count > 0
+        ):
+            stage_res, _, _, vlm_out = self._execute_single_node(
+                node=escalated_node,
+                request=request,
+                profile=profile,
+                risk=risk,
+                image=image,
+                vision_output=vision_output,
+                ocr_output=updated_ocr_output,
+                escalation_reasons=escalation_reasons,
+                triggered_by_escalation=True,
+            )
+
+        new_nodes.append(escalated_node)
+        for v_node in verifier_nodes:
+            updated_v = v_node.model_copy(
+                update={
+                    "step_index": len(new_nodes) + 1,
+                    "depends_on": ["vlm_contextual_reasoner"],
+                }
+            )
+            new_nodes.append(updated_v)
+
+        for idx, n in enumerate(new_nodes, start=1):
+            n.step_index = idx
+
+        new_edges = [
+            e
+            for e in plan.edges
+            if e.target != "safety_policy_verifier"
+        ]
+        for src in upstream_ids:
+            new_edges.append(
+                PlanEdge(
+                    source=src,
+                    target="vlm_contextual_reasoner",
+                    condition=f"escalate:{','.join(trigger_codes)}",
+                )
+            )
+        if verifier_nodes:
+            new_edges.append(
+                PlanEdge(
+                    source="vlm_contextual_reasoner",
+                    target="safety_policy_verifier",
+                    condition="verify_escalated_output",
+                )
+            )
+
+        plan.nodes = new_nodes
+        plan.edges = new_edges
+        plan.skipped_components = [
+            c
+            for c in plan.skipped_components
+            if c not in {"vlm_contextual_reasoner", "paddleocr_reader"}
+        ]
+        plan.escalated_at_runtime = True
+        plan.escalation_reasons = escalation_reasons
+        plan.estimated_total_latency_ms = sum(n.expected_latency_ms for n in new_nodes)
+        plan.estimated_total_cost_units = round(
+            sum(n.expected_cost_units for n in new_nodes), 2
+        )
+        if plan.fixed_baseline_latency_ms > 0:
+            plan.estimated_latency_savings_pct = round(
+                (
+                    (plan.fixed_baseline_latency_ms - plan.estimated_total_latency_ms)
+                    / plan.fixed_baseline_latency_ms
+                )
+                * 100.0,
+                1,
+            )
+        if plan.fixed_baseline_cost_units > 0:
+            plan.estimated_cost_savings_pct = round(
+                (
+                    (plan.fixed_baseline_cost_units - plan.estimated_total_cost_units)
+                    / plan.fixed_baseline_cost_units
+                )
+                * 100.0,
+                1,
+            )
+        plan.decision_rationale.append(
+            f"Runtime confidence gate escalated to PP-OCRv4 + {vlm_comp.name} concurrently: {reason_summary}."
+        )
+        return stage_res, extra_ocr_stage, updated_ocr_output, vlm_out, plan, []
 
     return _orig_handle_runtime_escalation(
         self,
