@@ -24,6 +24,20 @@ export function sanitizeForSpeech(raw: string): string {
     .trim();
 }
 
+/**
+ * Normalize spoken guidance into a stable hazard signature so fluctuating
+ * distances/numbers (e.g. "3.6m" vs "3.7m") do not re-trigger identical speech.
+ */
+export function normalizeSpeechSignature(raw: string): string {
+  return sanitizeForSpeech(raw)
+    .toLowerCase()
+    .replace(/\d+(\.\d+)?\s*(m|meters|meter|ft|feet|cm|%)\b/gi, "")
+    .replace(/\b\d+(\.\d+)?\b/g, "")
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function isReadableOcrToken(raw: string): boolean {
   const cleaned = raw.trim();
   const alnumCount = (cleaned.match(/[a-zA-Z0-9]/g) || []).length;

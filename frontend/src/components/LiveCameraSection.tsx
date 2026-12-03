@@ -10,6 +10,7 @@ import type {
 import { dataUrlToJpegFile } from "../utils/mediaUtils";
 import {
   formatHumanSpokenGuidance,
+  normalizeSpeechSignature,
   sanitizeForSpeech,
 } from "../utils/speechGuidance";
 import { ArchitecturePipelineBar } from "./ArchitecturePipelineBar";
@@ -65,14 +66,6 @@ const BUDGET_PRESETS: Array<{
 const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
-function normalizeSpeechForComparison(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   metrics,
   onTelemetryUpdated,
@@ -114,8 +107,12 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
   const loopTokenRef = useRef(0);
   const reqTokenRef = useRef(0);
-  const lastSpokenRef = useRef<{ normalizedText: string; timestamp: number }>({
-    normalizedText: "",
+  const scanTimerRef = useRef<number | null>(null);
+  const isSpeakingRef = useRef(false);
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const lastSpokenRef = useRef<{ signature: string; timestamp: number }>({
+    signature: "",
     timestamp: 0,
   });
   const prevLumaGridRef = useRef<Uint8Array | null>(null);
@@ -133,7 +130,15 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   const onSpeakingRef = useRef(onSpeakingChange);
   onSpeakingRef.current = onSpeakingChange;
 
+  const clearScheduledScan = useCallback(() => {
+    if (scanTimerRef.current !== null) {
+      window.clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+  }, []);
+
   const updateSpeakingState = useCallback((next: boolean) => {
+    isSpeakingRef.current = next;
     setIsSpeaking(next);
     onSpeakingRef.current?.(next);
   }, []);
@@ -143,6 +148,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     return () => {
       loopTokenRef.current += 1;
       reqTokenRef.current += 1;
+      clearScheduledScan();
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
@@ -156,7 +162,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       }
       onSpeakingRef.current?.(false);
     };
-  }, [speechSupported]);
+  }, [clearScheduledScan, speechSupported]);
 
   // Isolated MediaStream lifecycle: acquired ONCE when inputMode === "webcam"
   useEffect(() => {
@@ -243,6 +249,10 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     (text: string): Promise<void> => {
       const clean = sanitizeForSpeech(text);
       if (!speechSupported || !clean) return Promise.resolve();
+      // Never cancel or overlap if active speech is still playing
+      if (isSpeakingRef.current || window.speechSynthesis.speaking) {
+        return Promise.resolve();
+      }
       return new Promise((resolve) => {
         const utterance = new SpeechSynthesisUtterance(clean);
         utterance.rate = 1.0;
@@ -256,27 +266,36 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         utterance.onstart = () => updateSpeakingState(true);
         utterance.onend = finish;
         utterance.onerror = finish;
-        window.speechSynthesis.cancel();
         updateSpeakingState(true);
         window.speechSynthesis.speak(utterance);
-        window.setTimeout(finish, 12000);
+        window.setTimeout(finish, 15000);
       });
     },
     [speechSupported, updateSpeakingState]
   );
 
-  const speakImmediate = useCallback(
-    (text: string) => {
+  const speakImmediateAsync = useCallback(
+    (text: string): Promise<void> => {
       const clean = sanitizeForSpeech(text);
-      if (!speechSupported || !clean) return;
+      if (!speechSupported || !clean) return Promise.resolve();
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(clean);
-      utterance.rate = 1.0;
-      utterance.onstart = () => updateSpeakingState(true);
-      utterance.onend = () => updateSpeakingState(false);
-      utterance.onerror = () => updateSpeakingState(false);
-      updateSpeakingState(true);
-      window.speechSynthesis.speak(utterance);
+      return new Promise((resolve) => {
+        const utterance = new SpeechSynthesisUtterance(clean);
+        utterance.rate = 1.0;
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          updateSpeakingState(false);
+          resolve();
+        };
+        utterance.onstart = () => updateSpeakingState(true);
+        utterance.onend = finish;
+        utterance.onerror = finish;
+        updateSpeakingState(true);
+        window.speechSynthesis.speak(utterance);
+        window.setTimeout(finish, 15000);
+      });
     },
     [speechSupported, updateSpeakingState]
   );
@@ -415,16 +434,18 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
           verifiedObjects > 0 || detectedLines > 0 || hasRemoteVlm;
 
         const cleanGuidance = sanitizeForSpeech(formatHumanSpokenGuidance(result));
-        const normalizedText = normalizeSpeechForComparison(cleanGuidance);
+        const signature = normalizeSpeechSignature(cleanGuidance);
         const now = Date.now();
-        const elapsedSinceLastSpoken = now - lastSpokenRef.current.timestamp;
-        const textChanged = normalizedText !== lastSpokenRef.current.normalizedText;
-        const withinOneSecondCooldown = elapsedSinceLastSpoken < 1000;
+        const within12Seconds = now - lastSpokenRef.current.timestamp < 12000;
+        const isDuplicateHazard =
+          signature.length > 0 &&
+          signature === lastSpokenRef.current.signature &&
+          within12Seconds;
         const shouldSpeak =
           hasRealDetection &&
           autoSpeakRef.current &&
-          normalizedText.length > 0 &&
-          (forceSpeakImmediate || (textChanged && !withinOneSecondCooldown));
+          cleanGuidance.length > 0 &&
+          (forceSpeakImmediate || !isDuplicateHazard);
 
         // Flush DOM result synchronously BEFORE speech starts so caution text & voice appear simultaneously
         flushSync(() => {
@@ -437,9 +458,9 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         onTelemetryRef.current?.();
 
         if (shouldSpeak) {
-          lastSpokenRef.current = { normalizedText, timestamp: now };
+          lastSpokenRef.current = { signature, timestamp: now };
           if (forceSpeakImmediate) {
-            speakImmediate(cleanGuidance);
+            await speakImmediateAsync(cleanGuidance);
           } else {
             await speakCompleteAsync(cleanGuidance);
           }
@@ -455,15 +476,72 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       } finally {
         if (reqTokenRef.current === reqToken) {
           setIsSubmitting(false);
-          setLoopStatus((prev) => (prev === "paused" ? "paused" : "idle"));
         }
       }
     },
-    [buildActivePayload, speakCompleteAsync, speakImmediate]
+    [buildActivePayload, speakCompleteAsync, speakImmediateAsync]
   );
 
-  // Instant first scan (~300ms warm-up); silent 500ms re-scan on empty frames; speak + 2-1s countdown on real detections
+  // Sequential setTimeout state machine: scanning -> speaking (utterance.onend) -> cooldown (1000ms) -> scanning
+  const scheduleNextScan = useCallback(
+    (delayMs: number, sessionToken: number) => {
+      clearScheduledScan();
+      scanTimerRef.current = window.setTimeout(async () => {
+        scanTimerRef.current = null;
+        if (loopTokenRef.current !== sessionToken || isPausedRef.current) return;
+
+        // Never start a scan or 1s timer while active speech is still playing
+        if (
+          isSpeakingRef.current ||
+          (speechSupported && window.speechSynthesis.speaking)
+        ) {
+          scheduleNextScan(150, sessionToken);
+          return;
+        }
+
+        const video = videoRef.current;
+        if (!video || video.readyState < 3 || video.videoWidth < 320) {
+          scheduleNextScan(150, sessionToken);
+          return;
+        }
+
+        const capture = captureUnmirroredFrameFile(true);
+        if (capture.blurryMotion) {
+          setLoopStatus("steadying");
+          scheduleNextScan(250, sessionToken);
+          return;
+        }
+        if (!capture.file) {
+          scheduleNextScan(150, sessionToken);
+          return;
+        }
+
+        setCooldownSeconds(0);
+        await runWebcamInferenceCycle(
+          capture.file,
+          () => loopTokenRef.current === sessionToken,
+          false,
+          false
+        );
+
+        if (loopTokenRef.current !== sessionToken || isPausedRef.current) return;
+
+        // Speech finished completely (or was skipped cleanly); ONLY NOW start the 1000ms cooldown
+        setCooldownSeconds(1);
+        setLoopStatus("cooldown");
+        scheduleNextScan(1000, sessionToken);
+      }, delayMs);
+    },
+    [
+      captureUnmirroredFrameFile,
+      clearScheduledScan,
+      runWebcamInferenceCycle,
+      speechSupported,
+    ]
+  );
+
   useEffect(() => {
+    clearScheduledScan();
     if (inputMode !== "webcam" || isPaused || !streamReady) {
       loopTokenRef.current += 1;
       setCooldownSeconds(0);
@@ -471,76 +549,20 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       return;
     }
 
-    const myToken = ++loopTokenRef.current;
-
-    const executeLoop = async () => {
-      await new Promise((r) => setTimeout(r, 300));
-      while (loopTokenRef.current === myToken) {
-        // Pause auto-scan timer while TTS utterance is actively playing so speech never overlaps
-        while (
-          loopTokenRef.current === myToken &&
-          speechSupported &&
-          window.speechSynthesis.speaking
-        ) {
-          await new Promise((r) => setTimeout(r, 120));
-        }
-        if (loopTokenRef.current !== myToken) break;
-
-        const video = videoRef.current;
-        if (!video || video.readyState < 3 || video.videoWidth < 320) {
-          await new Promise((r) => setTimeout(r, 150));
-          continue;
-        }
-
-        const capture = captureUnmirroredFrameFile(true);
-        if (capture.blurryMotion) {
-          setLoopStatus("steadying");
-          await new Promise((r) => setTimeout(r, 250));
-          continue;
-        }
-        if (!capture.file) {
-          await new Promise((r) => setTimeout(r, 150));
-          continue;
-        }
-
-        if (loopTokenRef.current !== myToken) break;
-
-        setCooldownSeconds(0);
-        const { hadDetection } = await runWebcamInferenceCycle(
-          capture.file,
-          () => loopTokenRef.current === myToken,
-          false,
-          false
-        );
-
-        if (loopTokenRef.current !== myToken) break;
-
-        // 1-second (1000ms) auto-scan cooldown across webcam loop
-        if (!hadDetection) {
-          setLoopStatus("idle");
-        } else {
-          setLoopStatus("cooldown");
-          setCooldownSeconds(1);
-        }
-        await new Promise((r) => setTimeout(r, 1000));
-        if (loopTokenRef.current !== myToken) break;
-        setCooldownSeconds(0);
-      }
-    };
-
-    void executeLoop();
+    const sessionToken = ++loopTokenRef.current;
+    scheduleNextScan(300, sessionToken);
 
     return () => {
       loopTokenRef.current += 1;
+      clearScheduledScan();
       setCooldownSeconds(0);
     };
   }, [
     inputMode,
     isPaused,
     streamReady,
-    speechSupported,
-    captureUnmirroredFrameFile,
-    runWebcamInferenceCycle,
+    clearScheduledScan,
+    scheduleNextScan,
   ]);
 
   const handleTogglePaused = () => {
@@ -549,6 +571,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       if (next) {
         loopTokenRef.current += 1;
         reqTokenRef.current += 1;
+        clearScheduledScan();
         if (speechSupported) window.speechSynthesis.cancel();
         updateSpeakingState(false);
         setCooldownSeconds(0);
@@ -565,13 +588,20 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     if (inputMode !== "webcam" || !streamReady || isSubmittingRef.current) return;
     const capture = captureUnmirroredFrameFile(false);
     if (!capture.file) return;
-    const snapToken = ++loopTokenRef.current;
-    void runWebcamInferenceCycle(
-      capture.file,
-      () => loopTokenRef.current === snapToken,
-      true,
-      true
-    );
+    clearScheduledScan();
+    const sessionToken = loopTokenRef.current;
+    void (async () => {
+      await runWebcamInferenceCycle(
+        capture.file!,
+        () => loopTokenRef.current === sessionToken,
+        true,
+        true
+      );
+      if (loopTokenRef.current !== sessionToken || isPausedRef.current) return;
+      setCooldownSeconds(1);
+      setLoopStatus("cooldown");
+      scheduleNextScan(1000, sessionToken);
+    })();
   };
 
   const processSystemImageUpload = async (file: File) => {
@@ -622,10 +652,10 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
       if (autoSpeakRef.current && cleanGuidance.length > 0) {
         lastSpokenRef.current = {
-          normalizedText: normalizeSpeechForComparison(cleanGuidance),
+          signature: normalizeSpeechSignature(cleanGuidance),
           timestamp: Date.now(),
         };
-        speakImmediate(cleanGuidance);
+        void speakImmediateAsync(cleanGuidance);
       }
     } catch (err) {
       if (reqTokenRef.current === reqToken) {
@@ -714,13 +744,13 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
   const handleToggleSpeak = () => {
     if (!speechSupported) return;
-    if (isSpeaking || window.speechSynthesis.speaking) {
+    if (isSpeakingRef.current || window.speechSynthesis.speaking) {
       window.speechSynthesis.cancel();
       updateSpeakingState(false);
       return;
     }
     if (!humanGuidance) return;
-    speakImmediate(humanGuidance);
+    void speakImmediateAsync(humanGuidance);
   };
 
   const overlayMatchesActive =
@@ -760,7 +790,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   } else if (loopStatus === "speaking") {
     statusBadge = "SPEAKING NOTICE";
   } else if (loopStatus === "cooldown" && cooldownSeconds > 0) {
-    statusBadge = `NEXT SCAN IN ${cooldownSeconds}s...`;
+    statusBadge = `NEXT SCAN IN ${cooldownSeconds}S...`;
   } else if (streamReady) {
     statusBadge = "LIVE WEBCAM";
   } else {
