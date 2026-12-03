@@ -26,6 +26,33 @@ type CameraLoopStatus =
   | "paused";
 type OverlayMode = "all" | "yolo" | "ocr" | "off";
 
+interface BrowserSpeechRecognitionAlternative {
+  transcript: string;
+}
+
+interface BrowserSpeechRecognitionResult {
+  isFinal: boolean;
+  0: BrowserSpeechRecognitionAlternative;
+}
+
+interface BrowserSpeechRecognitionEvent {
+  resultIndex: number;
+  results: ArrayLike<BrowserSpeechRecognitionResult>;
+}
+
+interface BrowserSpeechRecognition {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
+
 interface LiveCameraSectionProps {
   metrics: SystemMetrics | null;
   onTelemetryUpdated?: () => void;
@@ -93,15 +120,22 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [voiceCommandsEnabled, setVoiceCommandsEnabled] = useState(false);
+  const [lastVoiceHint, setLastVoiceHint] = useState<string | null>(null);
 
   const speechSupported =
     typeof window !== "undefined" && "speechSynthesis" in window;
+  const speechRecognitionSupported =
+    typeof window !== "undefined" &&
+    ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadedPreviewUrlRef = useRef<string | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
   const scanSessionIdRef = useRef(0);
   const scanTimerRef = useRef<number | null>(null);
@@ -113,10 +147,15 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   const isWebcamActiveRef = useRef(isWebcamActive);
   isWebcamActiveRef.current = isWebcamActive;
   const lastSpokenKeyRef = useRef<string>("");
+  const lastSpokenTextRef = useRef<string>("");
   const prevLumaGridRef = useRef<Uint8Array | null>(null);
 
   const autoSpeakRef = useRef(autoSpeak);
   autoSpeakRef.current = autoSpeak;
+  const offlineModeRef = useRef(offlineMode);
+  offlineModeRef.current = offlineMode;
+  const voiceCommandsEnabledRef = useRef(voiceCommandsEnabled);
+  voiceCommandsEnabledRef.current = voiceCommandsEnabled;
   const budgetTierRef = useRef(budgetTier);
   budgetTierRef.current = budgetTier;
   const customQueryRef = useRef(customQuery);
@@ -139,14 +178,31 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     isSpeakingRef.current = next;
     setIsSpeaking(next);
     onSpeakingRef.current?.(next);
+    // Pause voice listener while TTS speaks so the app never triggers on its own voice
+    if (next && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors if already idle
+      }
+    }
   }, []);
 
-  // Unmount cleanup: release MediaStream tracks, preview URLs, and speech synthesis
+  // Unmount cleanup: release MediaStream tracks, preview URLs, voice recognition, and speech synthesis
   useEffect(() => {
     return () => {
       scanSessionIdRef.current += 1;
       reqTokenRef.current += 1;
       clearScheduledScan();
+      if (recognitionRef.current) {
+        recognitionRef.current.onend = null;
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // Ignore stop errors on unmount
+        }
+        recognitionRef.current = null;
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
@@ -350,7 +406,11 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   );
 
   const buildActivePayload = useCallback(
-    (source: "webcam" | "static", customLatencyMs?: number): TaskRequestPayload => {
+    (
+      source: "webcam" | "static",
+      customLatencyMs?: number,
+      taskOverride?: string
+    ): TaskRequestPayload => {
       const tier = customLatencyMs ? "high" : budgetTierRef.current;
       const resolvedLatencyMs =
         customLatencyMs ??
@@ -360,7 +420,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
             : 2500
           : 2500);
       const resolvedCostUnits = tier === "low" && !customLatencyMs ? 2.0 : 12.0;
-      const trimmed = customQueryRef.current.trim();
+      const trimmed = (taskOverride ?? customQueryRef.current).trim();
       return {
         task_description:
           trimmed.length >= 3
@@ -373,6 +433,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         max_latency_ms: resolvedLatencyMs,
         max_cost_units: resolvedCostUnits,
         source,
+        offline_mode: offlineModeRef.current,
         image_metadata: {
           low_light: false,
           motion_blur: false,
@@ -388,7 +449,8 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       sessionId: number,
       frameFile: File,
       forceSpeakImmediate = false,
-      customLatencyMs?: number
+      customLatencyMs?: number,
+      taskOverride?: string
     ): Promise<void> => {
       const reqToken = ++reqTokenRef.current;
       try {
@@ -396,7 +458,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         setIsSubmitting(true);
         setBackendError(null);
         const result = await api.routeTaskWithImage(
-          buildActivePayload("webcam", customLatencyMs),
+          buildActivePayload("webcam", customLatencyMs, taskOverride),
           frameFile
         );
 
@@ -407,13 +469,19 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         const verifiedObjects = (result.vision_output?.detections || []).filter(
           (d) => d.verified_local !== false
         ).length;
+        const uncertainObjects = result.vision_output?.uncertain_count ?? 0;
         const detectedLines = result.ocr_output?.line_count ?? 0;
+        const providerMode = result.vlm_output?.provider_mode;
         const hasRemoteVlm = Boolean(
-          result.vlm_output &&
-            result.vlm_output.provider_mode !== "local_evidence_synthesizer"
+          providerMode &&
+            providerMode !== "local_evidence_synthesizer" &&
+            providerMode !== "local_offline_fallback"
         );
+        const hasOfflineFinding =
+          providerMode === "local_offline_fallback" &&
+          (verifiedObjects > 0 || detectedLines > 0 || uncertainObjects > 0);
         const hasRealDetection =
-          verifiedObjects > 0 || detectedLines > 0 || hasRemoteVlm;
+          verifiedObjects > 0 || detectedLines > 0 || hasRemoteVlm || hasOfflineFinding;
 
         const guidanceText = sanitizeForSpeech(formatHumanSpokenGuidance(result));
         const speechKey = guidanceText
@@ -443,6 +511,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
         if (shouldSpeak) {
           lastSpokenKeyRef.current = speechKey;
+          lastSpokenTextRef.current = guidanceText;
           await speakUtteranceWithTimeout(guidanceText);
         }
       } catch (err) {
@@ -561,26 +630,190 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     });
   };
 
-  const handleSnapFrameNow = () => {
-    if (!isWebcamActive || isSubmittingRef.current) return;
-    const capture = captureUnmirroredFrameFile(false);
-    if (!capture.file) return;
+  const triggerCommandScan = useCallback(
+    (latencyMs: number, taskOverride?: string) => {
+      if (!isWebcamActiveRef.current || isSubmittingRef.current) return;
+      const capture = captureUnmirroredFrameFile(false);
+      if (!capture.file) return;
 
-    const sessionId = ++scanSessionIdRef.current;
-    clearScheduledScan();
-    void (async () => {
-      await captureAndAnalyze(sessionId, capture.file!, true, 3500);
+      const sessionId = ++scanSessionIdRef.current;
+      clearScheduledScan();
+      void (async () => {
+        await captureAndAnalyze(
+          sessionId,
+          capture.file!,
+          true,
+          latencyMs,
+          taskOverride
+        );
+        if (
+          sessionId !== scanSessionIdRef.current ||
+          !isWebcamActiveRef.current ||
+          isPausedRef.current
+        ) {
+          return;
+        }
+        setLoopStatus("cooldown");
+        startScanCycleRef.current(sessionId, 1000);
+      })();
+    },
+    [captureAndAnalyze, captureUnmirroredFrameFile, clearScheduledScan]
+  );
+
+  const handleSnapFrameNow = () => {
+    triggerCommandScan(3500);
+  };
+
+  // Hands-Free Voice Intent Commands ("Identify", "What is this", "Read text", "Battery saver", "Balanced", "Repeat")
+  const handleVoiceTranscriptRef = useRef<(transcript: string) => void>(() => undefined);
+  handleVoiceTranscriptRef.current = (rawTranscript: string) => {
+    const cmd = rawTranscript.toLowerCase().trim();
+    if (!cmd) return;
+
+    if (cmd.includes("identify") || cmd.includes("what is this")) {
+      setLastVoiceHint("Heard: Identify");
+      triggerCommandScan(2500);
+      return;
+    }
+    if (cmd.includes("read text")) {
+      setLastVoiceHint("Heard: Read text");
+      triggerCommandScan(
+        2500,
+        "Read all printed text, medication dosage instructions, labels, and warning signs"
+      );
+      return;
+    }
+    if (cmd.includes("battery saver")) {
+      setLastVoiceHint("Heard: Battery saver");
+      setBudgetTier("low");
+      void speakUtteranceWithTimeout("Switched to Battery Saver mode.");
+      return;
+    }
+    if (cmd.includes("balanced")) {
+      setLastVoiceHint("Heard: Balanced");
+      setBudgetTier("balanced");
+      void speakUtteranceWithTimeout("Switched to Balanced mode.");
+      return;
+    }
+    if (cmd.includes("repeat")) {
+      setLastVoiceHint("Heard: Repeat");
+      const replayText =
+        lastSpokenTextRef.current ||
+        (cameraResult ? formatHumanSpokenGuidance(cameraResult) : "") ||
+        "No prior guidance available yet.";
+      void speakUtteranceWithTimeout(replayText);
+    }
+  };
+
+  useEffect(() => {
+    if (!voiceCommandsEnabled || !speechRecognitionSupported) {
+      if (recognitionRef.current) {
+        recognitionRef.current.onend = null;
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // Ignore stop errors
+        }
+        recognitionRef.current = null;
+      }
+      if (!voiceCommandsEnabled) setLastVoiceHint(null);
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionConstructor;
+      webkitSpeechRecognition?: SpeechRecognitionConstructor;
+    };
+    const RecognitionCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!RecognitionCtor) return;
+
+    let active = true;
+    const recognition = new RecognitionCtor();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = "en-US";
+
+    recognition.onresult = (event) => {
       if (
-        sessionId !== scanSessionIdRef.current ||
-        !isWebcamActiveRef.current ||
-        isPausedRef.current
+        !active ||
+        isSpeakingRef.current ||
+        (speechSupported && window.speechSynthesis.speaking)
       ) {
         return;
       }
-      setLoopStatus("cooldown");
-      startScanCycleRef.current(sessionId, 1000);
-    })();
-  };
+      const res = event.results[event.resultIndex];
+      const transcript = res?.[0]?.transcript || "";
+      if (transcript) {
+        handleVoiceTranscriptRef.current(transcript);
+      }
+    };
+
+    recognition.onerror = () => {
+      // Silently tolerate transient browser microphone timeouts
+    };
+
+    recognition.onend = () => {
+      if (!active || !voiceCommandsEnabledRef.current) return;
+      window.setTimeout(() => {
+        if (!active || !voiceCommandsEnabledRef.current) return;
+        if (isSpeakingRef.current || (speechSupported && window.speechSynthesis.speaking)) {
+          return;
+        }
+        try {
+          recognition.start();
+        } catch {
+          // Ignore start collisions
+        }
+      }, 250);
+    };
+
+    recognitionRef.current = recognition;
+    if (!(isSpeakingRef.current || (speechSupported && window.speechSynthesis.speaking))) {
+      try {
+        recognition.start();
+      } catch {
+        // Ignore initial start collisions
+      }
+    }
+
+    return () => {
+      active = false;
+      recognition.onend = null;
+      try {
+        recognition.stop();
+      } catch {
+        // Ignore cleanup stop errors
+      }
+      if (recognitionRef.current === recognition) {
+        recognitionRef.current = null;
+      }
+    };
+  }, [voiceCommandsEnabled, speechRecognitionSupported, speechSupported]);
+
+  // Resume SpeechRecognition cleanly right after TTS finishes speaking
+  useEffect(() => {
+    if (
+      !isSpeaking &&
+      voiceCommandsEnabled &&
+      speechRecognitionSupported &&
+      recognitionRef.current
+    ) {
+      const resumeTimer = window.setTimeout(() => {
+        if (
+          voiceCommandsEnabledRef.current &&
+          !isSpeakingRef.current &&
+          recognitionRef.current
+        ) {
+          try {
+            recognitionRef.current.start();
+          } catch {
+            // Already started
+          }
+        }
+      }, 200);
+      return () => window.clearTimeout(resumeTimer);
+    }
+  }, [isSpeaking, voiceCommandsEnabled, speechRecognitionSupported]);
 
   const processSystemImageUpload = async (file: File) => {
     setImageError(null);
@@ -636,6 +869,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
           .replace(/[^a-z\s]/g, "")
           .replace(/\s+/g, " ")
           .trim();
+        lastSpokenTextRef.current = cleanGuidance;
         void speakUtteranceWithTimeout(cleanGuidance);
       }
     } catch (err) {
@@ -705,7 +939,12 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   const detectedOcrCount = cameraResult?.ocr_output?.line_count ?? 0;
   const hasRemoteVlmFinding = Boolean(
     cameraResult?.vlm_output &&
-      cameraResult.vlm_output.provider_mode !== "local_evidence_synthesizer"
+      cameraResult.vlm_output.provider_mode !== "local_evidence_synthesizer" &&
+      cameraResult.vlm_output.provider_mode !== "local_offline_fallback"
+  );
+  const hasOfflineWarningFinding = Boolean(
+    cameraResult?.vlm_output?.provider_mode === "local_offline_fallback" &&
+      (cameraResult.vision_output?.uncertain_count ?? 0) > 0
   );
   const riskLevel = cameraResult?.risk.risk_level ?? "low";
   const showHazardCard = Boolean(
@@ -713,6 +952,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       (detectedObjCount > 0 ||
         detectedOcrCount > 0 ||
         hasRemoteVlmFinding ||
+        hasOfflineWarningFinding ||
         riskLevel === "moderate" ||
         riskLevel === "high" ||
         riskLevel === "critical")
@@ -722,6 +962,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       detectedObjCount === 0 &&
       detectedOcrCount === 0 &&
       !hasRemoteVlmFinding &&
+      !hasOfflineWarningFinding &&
       riskLevel === "low"
   );
 
@@ -1137,30 +1378,74 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
             )}
           </div>
 
-          {/* Visible Pause / Resume + Snap Frame Now */}
-          {inputMode === "webcam" && !cameraError && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-[#08090D] p-2.5">
+          {/* Visible Pause / Resume + Snap Frame Now + Voice Commands & Offline Simulator */}
+          <div className="mt-3 space-y-2 rounded-xl border border-white/15 bg-[#08090D] p-2.5">
+            {inputMode === "webcam" && !cameraError && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleTogglePaused}
+                  className={`flex-1 rounded-xl border px-3 py-2 font-sans text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
+                    isPaused
+                      ? "border-amber-400/60 bg-amber-500 text-slate-950 hover:bg-amber-400"
+                      : "border-emerald-400/50 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30"
+                  }`}
+                >
+                  {isPaused ? "Resume Detection" : "Pause Detection"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSnapFrameNow}
+                  disabled={!streamReady || isSubmitting}
+                  className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 font-sans text-xs font-semibold text-white transition-all duration-150 hover:border-white/30 hover:bg-white/15 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Snap Frame Now
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleTogglePaused}
-                className={`flex-1 rounded-xl border px-3 py-2 font-sans text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
-                  isPaused
-                    ? "border-amber-400/60 bg-amber-500 text-slate-950 hover:bg-amber-400"
-                    : "border-emerald-400/50 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30"
+                onClick={() => {
+                  if (speechRecognitionSupported) {
+                    setVoiceCommandsEnabled((prev) => !prev);
+                  }
+                }}
+                disabled={!speechRecognitionSupported}
+                title={
+                  speechRecognitionSupported
+                    ? 'Voice intents: "Identify", "What is this", "Read text", "Battery saver", "Balanced", "Repeat"'
+                    : "Web SpeechRecognition unavailable in this browser"
+                }
+                aria-pressed={voiceCommandsEnabled}
+                className={`flex-1 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 ${
+                  voiceCommandsEnabled
+                    ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-300"
+                    : "border-white/10 bg-[#11131A] text-slate-300 hover:border-white/25 hover:text-white"
                 }`}
               >
-                {isPaused ? "Resume Detection" : "Pause Detection"}
+                {!speechRecognitionSupported
+                  ? "Voice Commands: N/A"
+                  : voiceCommandsEnabled
+                    ? lastVoiceHint || "Voice Commands: ON"
+                    : "Voice Commands"}
               </button>
+
               <button
                 type="button"
-                onClick={handleSnapFrameNow}
-                disabled={!streamReady || isSubmitting}
-                className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 font-sans text-xs font-semibold text-white transition-all duration-150 hover:border-white/30 hover:bg-white/15 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => setOfflineMode((prev) => !prev)}
+                aria-pressed={offlineMode}
+                className={`flex-1 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium transition-all duration-150 active:scale-[0.98] ${
+                  offlineMode
+                    ? "border-amber-400/60 bg-amber-500/20 text-amber-300"
+                    : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400/50"
+                }`}
               >
-                Snap Frame Now
+                Connectivity: {offlineMode ? "Offline" : "Online"}
               </button>
             </div>
-          )}
+          </div>
 
           {/* Legend & Overlay Toggle */}
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">

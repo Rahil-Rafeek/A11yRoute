@@ -16,7 +16,7 @@ const REFERENCE_SCENARIOS: ScenarioBenchmarkResult[] = [
   {
     scenario_id: "street_crosswalk_fast",
     scenario_name: "Street Crosswalk",
-    expected_behavior: "Local YOLOv8n obstacle pass",
+    expected_behavior: "Local YOLOWorld obstacle pass",
     has_image: true,
     fixed_stages_executed: ["fast_heuristic_triage", "yolov8n_detector", "paddleocr_reader", "vlm_contextual_reasoner", "safety_policy_verifier"],
     fixed_actual_latency_ms: 1180,
@@ -404,6 +404,63 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
   const currentAdaptPct = computeAdaptiveBatteryPct(timeHour, avgSavingsPct);
   const markerX = mapHourX(timeHour);
 
+  const handleDownloadTelemetry = (format: "json" | "csv") => {
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    const filename = `a11yroute_benchmark_${stamp}.${format}`;
+    let content = "";
+    let mimeType = "application/json";
+
+    if (format === "json") {
+      const payload = report || {
+        run_id: "reference_baseline",
+        generated_at: new Date().toISOString(),
+        aggregate: {
+          avg_cost_savings_pct: avgSavingsPct,
+          avg_latency_savings_pct: avgLatencySavedPct,
+          safety_gate_compliance_rate_pct: safetyCompliancePct,
+          total_scenarios: scenarios.length,
+        },
+        scenarios,
+      };
+      content = JSON.stringify(payload, null, 2);
+    } else {
+      mimeType = "text/csv;charset=utf-8;";
+      const headers = [
+        "Scenario Name",
+        "Adaptive Pathway",
+        "Adaptive Latency (ms)",
+        "Fixed Latency (ms)",
+        "Latency Saved (%)",
+        "Battery / Cost Saved (%)",
+        "Escalated At Runtime",
+        "Safety Gate Passed",
+      ];
+      const rows = scenarios.map((s) =>
+        [
+          `"${s.scenario_name.replace(/"/g, '""')}"`,
+          `"${s.adaptive_pathway_name.replace(/"/g, '""')}"`,
+          s.adaptive_actual_latency_ms,
+          s.fixed_actual_latency_ms,
+          s.latency_savings_pct,
+          s.cost_savings_pct,
+          s.escalated_at_runtime,
+          s.safety_gate_satisfied ? "PASS" : "BLOCKED",
+        ].join(",")
+      );
+      content = [headers.join(","), ...rows].join("\n");
+    }
+
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <section
       id="benchmarks"
@@ -439,24 +496,24 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {report && (
-            <div className="flex items-center gap-2 font-mono text-xs">
-              <a
-                href={exportJsonUrl}
-                download
-                className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-slate-200 transition hover:bg-white/10"
-              >
-                Export JSON
-              </a>
-              <a
-                href={exportCsvUrl}
-                download
-                className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-slate-200 transition hover:bg-white/10"
-              >
-                Export CSV
-              </a>
-            </div>
-          )}
+          <div className="flex items-center gap-2 font-mono text-xs">
+            <button
+              type="button"
+              data-export-url={exportJsonUrl}
+              onClick={() => handleDownloadTelemetry("json")}
+              className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-slate-200 transition hover:border-white/30 hover:bg-white/10 active:scale-[0.98]"
+            >
+              Export JSON
+            </button>
+            <button
+              type="button"
+              data-export-url={exportCsvUrl}
+              onClick={() => handleDownloadTelemetry("csv")}
+              className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-slate-200 transition hover:border-white/30 hover:bg-white/10 active:scale-[0.98]"
+            >
+              Export CSV
+            </button>
+          </div>
           <button
             type="button"
             onClick={onRunBenchmark}

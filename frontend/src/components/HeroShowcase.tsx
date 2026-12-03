@@ -19,7 +19,7 @@ const HERO_3D_SCENES: SpatialSceneDescriptor[] = [
     key: "crosswalk",
     tag: "01 · Street Crosswalk",
     shortLabel: "01 Crosswalk",
-    title: "YOLOv8n Fast Local Hazard Detection",
+    title: "YOLOWorld Fast Local Hazard Detection",
     caption:
       "Stop sign and approaching vehicle resolved on-device in 21ms while skipping heavy Cloud VLM.",
     hudBadge: "21ms · Cloud Skipped",
