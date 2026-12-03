@@ -741,7 +741,9 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         cameraResult?.image_filename === uploadedFile?.name));
 
   const yoloBoxes = overlayMatchesActive
-    ? cameraResult?.vision_output?.detections || []
+    ? (cameraResult?.vision_output?.detections || []).filter(
+        (d) => d.verified_local !== false
+      )
     : [];
   const ocrBoxes = overlayMatchesActive
     ? cameraResult?.ocr_output?.lines || []
@@ -936,16 +938,9 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                             const bw = Math.max(2, x2 - x1);
                             const bh = Math.max(2, y2 - y1);
                             const drawX1 = Math.max(0, svgW - x2);
-                            const isVerifiedObstacle = det.verified_local !== false;
-                            const strokeHex = isVerifiedObstacle ? "#EF4444" : "#F43F5E";
-                            const fillTint = isVerifiedObstacle
-                              ? "rgba(239, 68, 68, 0.14)"
-                              : "rgba(244, 63, 94, 0.14)";
-                            const labelText = isVerifiedObstacle
-                              ? `${det.label.toUpperCase()} ${Math.round(
-                                  det.confidence * 100
-                                )}%`
-                              : det.label.toUpperCase();
+                            const labelText = `${det.label.toUpperCase()} ${Math.round(
+                              det.confidence * 100
+                            )}%`;
                             const fontSize = Math.max(14, Math.round(svgW * 0.022));
                             const tagW = Math.max(76, labelText.length * fontSize * 0.64);
                             const tagH = fontSize + 10;
@@ -958,8 +953,8 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                                   width={bw}
                                   height={bh}
                                   rx="4"
-                                  fill={fillTint}
-                                  stroke={strokeHex}
+                                  fill="rgba(244, 63, 94, 0.14)"
+                                  stroke="#F43F5E"
                                   strokeWidth={Math.max(2.5, svgW * 0.0035)}
                                 />
                                 <rect
@@ -968,7 +963,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                                   width={tagW}
                                   height={tagH}
                                   rx="3"
-                                  fill={strokeHex}
+                                  fill="#F43F5E"
                                 />
                                 <text
                                   x={drawX1 + 6}
@@ -1036,16 +1031,9 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                         const [x1, y1, x2, y2] = det.bbox;
                         const bw = Math.max(2, x2 - x1);
                         const bh = Math.max(2, y2 - y1);
-                        const isVerifiedObstacle = det.verified_local !== false;
-                        const strokeHex = isVerifiedObstacle ? "#EF4444" : "#F43F5E";
-                        const fillTint = isVerifiedObstacle
-                          ? "rgba(239, 68, 68, 0.14)"
-                          : "rgba(244, 63, 94, 0.14)";
-                        const labelText = isVerifiedObstacle
-                          ? `${det.label.toUpperCase()} ${Math.round(
-                              det.confidence * 100
-                            )}%`
-                          : det.label.toUpperCase();
+                        const labelText = `${det.label.toUpperCase()} ${Math.round(
+                          det.confidence * 100
+                        )}%`;
                         const fontSize = Math.max(12, Math.round(svgW * 0.024));
                         const tagW = Math.max(70, labelText.length * fontSize * 0.64);
                         const tagH = fontSize + 8;
@@ -1058,8 +1046,8 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                               width={bw}
                               height={bh}
                               rx="4"
-                              fill={fillTint}
-                              stroke={strokeHex}
+                              fill="rgba(244, 63, 94, 0.14)"
+                              stroke="#F43F5E"
                               strokeWidth={Math.max(2.5, svgW * 0.004)}
                             />
                             <rect
@@ -1068,7 +1056,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                               width={tagW}
                               height={tagH}
                               rx="3"
-                              fill={strokeHex}
+                              fill="#F43F5E"
                             />
                             <text
                               x={x1 + 5}
