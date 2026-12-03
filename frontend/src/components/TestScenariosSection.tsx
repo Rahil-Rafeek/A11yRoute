@@ -126,6 +126,26 @@ export const TEST_CASE_SCENARIOS: TestCaseScenarioSpec[] = [
 
 type OverlayMode = "all" | "yolo" | "ocr" | "off";
 
+function withAbortSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(new DOMException("Aborted", "AbortError"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
 interface TestScenariosSectionProps {
   metrics: SystemMetrics | null;
   onTelemetryUpdated?: () => void;
@@ -156,6 +176,7 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
     typeof window !== "undefined" && "speechSynthesis" in window;
 
   const reqTokenRef = useRef(0);
+  const activeAbortRef = useRef<AbortController | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const autoSpeakRef = useRef(autoSpeak);
   autoSpeakRef.current = autoSpeak;
@@ -187,7 +208,17 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
 
   const runScenario = useCallback(
     async (scenario: TestCaseScenarioSpec) => {
+      activeAbortRef.current?.abort();
       const clickToken = ++reqTokenRef.current;
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+
+      let didTimeout = false;
+      const timeoutId = window.setTimeout(() => {
+        didTimeout = true;
+        controller.abort();
+      }, 12000);
+
       setSelectedScenarioId(scenario.id);
       setIsRunning(true);
       setBackendError(null);
@@ -199,11 +230,14 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
       updateSpeakingState(false);
 
       try {
-        const jpegFile = await fetchSampleAsJpegFile(
-          scenario.sampleUrl,
-          scenario.sampleFilename
+        const jpegFile = await withAbortSignal(
+          fetchSampleAsJpegFile(scenario.sampleUrl, scenario.sampleFilename),
+          controller.signal
         );
-        if (clickToken !== reqTokenRef.current) return;
+        if (didTimeout) {
+          throw new Error("Scenario request timed out after 12s.");
+        }
+        if (clickToken !== reqTokenRef.current || controller.signal.aborted) return;
 
         if (previewUrlRef.current) {
           URL.revokeObjectURL(previewUrlRef.current);
@@ -222,7 +256,7 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
           max_latency_ms: scenario.payload.max_latency_ms ?? 2500,
           max_cost_units: scenario.payload.max_cost_units,
           source: "static",
-          offline_mode: Boolean(scenario.payload.offline_mode ?? false),
+          offline_mode: false,
           image_metadata: {
             low_light: Boolean(scenario.payload.image_metadata?.low_light),
             motion_blur: Boolean(scenario.payload.image_metadata?.motion_blur),
@@ -230,10 +264,19 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
           },
         };
 
-        const result = await api.routeTaskWithImage(explicitPayload, jpegFile);
-        if (clickToken !== reqTokenRef.current) return;
+        const result = await api.routeTaskWithImage(explicitPayload, jpegFile, {
+          signal: controller.signal,
+          timeoutMs: 12000,
+        });
+        if (didTimeout) {
+          throw new Error("Scenario inference timed out after 12s.");
+        }
+        if (clickToken !== reqTokenRef.current || controller.signal.aborted) return;
 
-        const cleanGuidance = sanitizeForSpeech(formatHumanSpokenGuidance(result));
+        const rawGuidance =
+          (result as TaskExecutionResponse & { spoken_guidance?: string })
+            .spoken_guidance || formatHumanSpokenGuidance(result);
+        const cleanGuidance = sanitizeForSpeech(rawGuidance);
         setScenarioResult(result);
         setIsRunning(false);
         onTelemetryRef.current?.();
@@ -242,13 +285,25 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
           speakScenarioGuidance(cleanGuidance);
         }
       } catch (err) {
-        if (clickToken === reqTokenRef.current) {
+        const isSupersededAbort =
+          !didTimeout &&
+          (clickToken !== reqTokenRef.current ||
+            (err instanceof DOMException && err.name === "AbortError"));
+        if (!isSupersededAbort && (didTimeout || clickToken === reqTokenRef.current)) {
           setBackendError(
-            err instanceof Error ? err.message : "Scenario execution failed."
+            didTimeout
+              ? `Scenario timed out after 12s for ${scenario.title}. Click Retry or check the backend.`
+              : err instanceof Error
+                ? err.message
+                : "Scenario execution failed."
           );
         }
       } finally {
-        if (clickToken === reqTokenRef.current) {
+        window.clearTimeout(timeoutId);
+        if (activeAbortRef.current === controller) {
+          activeAbortRef.current = null;
+        }
+        if (clickToken === reqTokenRef.current || activeAbortRef.current === null) {
           setIsRunning(false);
         }
       }
@@ -261,6 +316,8 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
     void runScenario(TEST_CASE_SCENARIOS[0]);
     return () => {
       reqTokenRef.current += 1;
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
       if (previewUrlRef.current) {
         URL.revokeObjectURL(previewUrlRef.current);
         previewUrlRef.current = null;

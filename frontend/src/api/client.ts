@@ -60,7 +60,8 @@ export const api = {
     }),
   routeTaskWithImage: async (
     payload: TaskRequestPayload,
-    imageFile: File | null
+    imageFile: File | null,
+    options?: { signal?: AbortSignal; timeoutMs?: number }
   ): Promise<TaskExecutionResponse> => {
     const formData = new FormData();
     formData.append("task_description", payload.task_description);
@@ -85,8 +86,27 @@ export const api = {
       formData.append("image", imageFile);
     }
 
+    const timeoutMs = options?.timeoutMs ?? 12000;
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+    let timedOut = false;
+
+    const externalSignal = options?.signal;
+    const handleExternalAbort = () => {
+      controller.abort(externalSignal?.reason);
+    };
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort(externalSignal.reason);
+      } else {
+        externalSignal.addEventListener("abort", handleExternalAbort, { once: true });
+      }
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+
     let response: Response;
     try {
       response = await fetch(`${API_BASE_URL}/api/v1/tasks/route-with-image`, {
@@ -94,8 +114,18 @@ export const api = {
         body: formData,
         signal: controller.signal,
       });
+    } catch (err) {
+      if (timedOut) {
+        throw new Error(
+          `Inference request timed out after ${Math.round(timeoutMs / 1000)}s.`
+        );
+      }
+      throw err;
     } finally {
       window.clearTimeout(timeoutId);
+      if (externalSignal) {
+        externalSignal.removeEventListener("abort", handleExternalAbort);
+      }
     }
     if (!response.ok) {
       await parseErrorResponse(response);
