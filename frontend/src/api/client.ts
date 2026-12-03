@@ -68,18 +68,14 @@ export const api = {
     formData.append("environment", payload.environment);
     formData.append("safety_critical", String(payload.safety_critical));
     formData.append("budget_tier", payload.budget_tier);
-    if (payload.max_latency_ms !== undefined) {
-      formData.append("max_latency_ms", String(payload.max_latency_ms));
-    }
+    formData.append("max_latency_ms", String(payload.max_latency_ms ?? 2500));
     if (payload.max_cost_units !== undefined) {
       formData.append("max_cost_units", String(payload.max_cost_units));
     }
     if (payload.source) {
       formData.append("source", payload.source);
     }
-    if (payload.offline_mode !== undefined) {
-      formData.append("offline_mode", String(payload.offline_mode));
-    }
+    formData.append("offline_mode", String(Boolean(payload.offline_mode)));
     if (payload.image_metadata) {
       formData.append("low_light", String(payload.image_metadata.low_light));
       formData.append("motion_blur", String(payload.image_metadata.motion_blur));
@@ -89,10 +85,18 @@ export const api = {
       formData.append("image", imageFile);
     }
 
-    const response = await fetch(`${API_BASE_URL}/api/v1/tasks/route-with-image`, {
-      method: "POST",
-      body: formData,
-    });
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE_URL}/api/v1/tasks/route-with-image`, {
+        method: "POST",
+        body: formData,
+        signal: controller.signal,
+      });
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
     if (!response.ok) {
       await parseErrorResponse(response);
     }

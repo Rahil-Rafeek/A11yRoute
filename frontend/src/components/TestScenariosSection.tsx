@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { api } from "../api/client";
 import type {
   SystemMetrics,
@@ -220,9 +219,10 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
           environment: scenario.payload.environment,
           safety_critical: scenario.payload.safety_critical,
           budget_tier: scenario.payload.budget_tier,
-          max_latency_ms: scenario.payload.max_latency_ms,
+          max_latency_ms: scenario.payload.max_latency_ms ?? 2500,
           max_cost_units: scenario.payload.max_cost_units,
           source: "static",
+          offline_mode: Boolean(scenario.payload.offline_mode ?? false),
           image_metadata: {
             low_light: Boolean(scenario.payload.image_metadata?.low_light),
             motion_blur: Boolean(scenario.payload.image_metadata?.motion_blur),
@@ -234,10 +234,8 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
         if (clickToken !== reqTokenRef.current) return;
 
         const cleanGuidance = sanitizeForSpeech(formatHumanSpokenGuidance(result));
-        flushSync(() => {
-          setScenarioResult(result);
-          setIsRunning(false);
-        });
+        setScenarioResult(result);
+        setIsRunning(false);
         onTelemetryRef.current?.();
 
         if (autoSpeakRef.current && cleanGuidance.length > 0) {
@@ -329,11 +327,23 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
             5 Assistive Routing Scenarios
           </h2>
         </div>
-        <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
-          {scenarioResult
-            ? `Active Path: ${scenarioResult.plan.pathway_name}`
-            : `Running ${selectedSpec.title}...`}
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
+            {isRunning
+              ? `Running ${selectedSpec.title}...`
+              : scenarioResult
+                ? `Active Path: ${scenarioResult.plan.pathway_name}`
+                : `Ready: ${selectedSpec.title}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => void runScenario(selectedSpec)}
+            disabled={isRunning}
+            className="rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isRunning ? "Running Scenario..." : "Run Scenario"}
+          </button>
+        </div>
       </div>
 
       {/* Interactive 6-Node 3D Flowchart */}
@@ -418,12 +428,19 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
           </div>
 
           {backendError && (
-            <p
+            <div
               role="alert"
-              className="mt-3 break-words rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 font-mono text-xs text-rose-300"
+              className="mt-3 flex flex-wrap items-center justify-between gap-2 break-words rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 font-mono text-xs text-rose-300"
             >
-              Backend error: {backendError}
-            </p>
+              <span>Backend error: {backendError}</span>
+              <button
+                type="button"
+                onClick={() => void runScenario(selectedSpec)}
+                className="rounded-lg border border-rose-400/40 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/30"
+              >
+                Retry
+              </button>
+            </div>
           )}
         </div>
 
