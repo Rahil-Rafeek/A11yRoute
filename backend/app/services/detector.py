@@ -118,6 +118,16 @@ def is_verified_navigation_detection(label: str, confidence: float) -> bool:
     )
 
 
+def sanitize_unverified_display_label(label: str, verified_local: bool) -> str:
+    """Never surface false guesses like 'remote' for unverified Tier-B candidates."""
+    normalized = " ".join(label.strip().lower().split())
+    if verified_local:
+        return normalized
+    if normalized in NAVIGATION_CLASSES:
+        return normalized
+    return "object"
+
+
 def requires_vlm_verification(det: DetectedObject) -> bool:
     """Return True for all Tier-B candidates and any detection below 0.78 confidence."""
     return not bool(getattr(det, "verified_local", False))

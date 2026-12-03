@@ -25,7 +25,11 @@ from app.schemas.task import (
     VisionOutput,
     VlmOutput,
 )
-from app.services.detector import NAVIGATION_CLASSES, STRICT_LOCAL_CONFIDENCE
+from app.services.detector import (
+    NAVIGATION_CLASSES,
+    STRICT_LOCAL_CONFIDENCE,
+    sanitize_unverified_display_label,
+)
 
 _exec_tls = threading.local()
 _orig_execute_plan = ExecutionEngine.execute_plan
@@ -217,57 +221,71 @@ def _salience_execute_plan(
     finally:
         _exec_tls.current_budget = prev_budget
 
-    # Fuse Cloud VLM semantic identity with YOLO's spatial bbox/bearing when unverified candidates existed
-    if (
-        bundle.vlm_output is not None
-        and bundle.vlm_output.provider_mode != "local_evidence_synthesizer"
-        and bundle.vision_output is not None
-        and bundle.vlm_output.primary_objects
-    ):
-        unverified = [d for d in bundle.vision_output.detections if not d.verified_local]
-        anchor = unverified[0] if unverified else (
-            bundle.vision_output.detections[0] if bundle.vision_output.detections else None
+    # Fuse Cloud VLM semantic identity with YOLO boxes, keeping ALL conf>=0.25 detections visible
+    if bundle.vision_output is not None and bundle.vision_output.detections:
+        vlm_is_remote = (
+            bundle.vlm_output is not None
+            and bundle.vlm_output.provider_mode != "local_evidence_synthesizer"
         )
-        if anchor is not None:
+        vlm_objects = (
+            list(bundle.vlm_output.primary_objects)
+            if (bundle.vlm_output is not None and vlm_is_remote)
+            else []
+        )
+        if vlm_is_remote and vlm_objects:
+            unverified = [d for d in bundle.vision_output.detections if not d.verified_local]
+            anchor = unverified[0] if unverified else bundle.vision_output.detections[0]
             bearing = describe_spatial_direction(
                 anchor.bbox, bundle.vision_output.image_width
             )
-            primary_name = bundle.vlm_output.primary_objects[0]
             bundle.vlm_output.reasoning_summary = (
                 f"{bundle.vlm_output.reasoning_summary} "
-                f"[Spatial fusion: '{primary_name}' located {bearing}]"
+                f"[Spatial fusion: '{vlm_objects[0]}' located {bearing}]"
             ).strip()
-            # Replace uncertain foreground/misclassified label with verified VLM object identity
-            updated_dets = []
-            replaced = False
-            for det in bundle.vision_output.detections:
-                if not det.verified_local and not replaced:
-                    replaced = True
-                    updated_dets.append(
-                        det.model_copy(
-                            update={
-                                "label": primary_name,
-                                "confidence": round(
-                                    max(det.confidence, bundle.vlm_output.confidence), 4
-                                ),
-                                "verified_local": True,
-                                "uncertain": False,
-                                "needs_vlm_escalation": False,
-                            }
-                        )
+
+        updated_dets = []
+        vlm_idx = 0
+        for det in bundle.vision_output.detections:
+            if det.verified_local:
+                updated_dets.append(det)
+            elif vlm_is_remote and vlm_idx < len(vlm_objects):
+                vlm_label = vlm_objects[vlm_idx]
+                vlm_idx += 1
+                updated_dets.append(
+                    det.model_copy(
+                        update={
+                            "label": vlm_label,
+                            "confidence": round(
+                                max(det.confidence, bundle.vlm_output.confidence), 4
+                            ),
+                            "verified_local": True,
+                            "uncertain": False,
+                            "needs_vlm_escalation": False,
+                        }
                     )
-                elif det.verified_local:
-                    updated_dets.append(det)
-            if updated_dets:
-                bundle.vision_output = bundle.vision_output.model_copy(
-                    update={
-                        "detections": updated_dets,
-                        "object_count": len(updated_dets),
-                        "verified_count": len(updated_dets),
-                        "uncertain_count": 0,
-                        "needs_vlm_escalation": False,
-                    }
                 )
+            else:
+                updated_dets.append(
+                    det.model_copy(
+                        update={
+                            "label": sanitize_unverified_display_label(
+                                det.label, verified_local=False
+                            )
+                        }
+                    )
+                )
+
+        verified_count = sum(1 for d in updated_dets if d.verified_local)
+        uncertain_count = sum(1 for d in updated_dets if not d.verified_local)
+        bundle.vision_output = bundle.vision_output.model_copy(
+            update={
+                "detections": updated_dets,
+                "object_count": len(updated_dets),
+                "verified_count": verified_count,
+                "uncertain_count": uncertain_count,
+                "needs_vlm_escalation": uncertain_count > 0 or verified_count == 0,
+            }
+        )
 
     return bundle
 
