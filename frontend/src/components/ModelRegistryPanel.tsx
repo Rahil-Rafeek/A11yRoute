@@ -70,7 +70,7 @@ const LAYER_SPECS: LayerSpec[] = [
   {
     layerNumber: "Layer 02",
     id: "yolov8n_detector",
-    title: "YOLOv8n Object Detector",
+    title: "YOLOWorld Object Detector",
     tierLabel: "Edge ONNX Layer",
     latencyLabel: "65 ms",
     footprintLabel: "ONNX / Ultralytics Local · 12.2 MB",
@@ -119,7 +119,7 @@ const PACKET_TRACES: TracePreset[] = [
     airGapState: "bounced",
     cloudState: "blocked",
     summary:
-      "Emerald local pulse traverses Triage → YOLOv8n and bounces cleanly off the Network Air-Gap directly to Top Shield Verifier, keeping Layer 04 Cloud dark.",
+      "Emerald local pulse traverses Triage → YOLOWorld and bounces cleanly off the Network Air-Gap directly to Top Shield Verifier, keeping Layer 04 Cloud dark.",
   },
   {
     id: "blurry_medicine",

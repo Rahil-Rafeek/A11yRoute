@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -41,6 +42,26 @@ GEMINI_FALLBACK_MODELS = (
     "gemini-2.5-flash-lite",
 )
 _UNAVAILABLE_404_MODELS: set[str] = set()
+_CLIENT_LOCK = threading.Lock()
+_GEMINI_HTTP_CLIENT: Optional[httpx.Client] = None
+
+
+def _get_persistent_gemini_client(timeout: float) -> httpx.Client:
+    """Reuse a persistent keep-alive TLS session across Gemini VLM requests."""
+    global _GEMINI_HTTP_CLIENT
+    if _GEMINI_HTTP_CLIENT is not None and not _GEMINI_HTTP_CLIENT.is_closed:
+        return _GEMINI_HTTP_CLIENT
+    with _CLIENT_LOCK:
+        if _GEMINI_HTTP_CLIENT is None or _GEMINI_HTTP_CLIENT.is_closed:
+            _GEMINI_HTTP_CLIENT = httpx.Client(
+                timeout=timeout,
+                limits=httpx.Limits(
+                    max_keepalive_connections=10,
+                    max_connections=20,
+                    keepalive_expiry=60.0,
+                ),
+            )
+    return _GEMINI_HTTP_CLIENT
 
 _orig_init = VlmReasonerAdapter.__init__
 _orig_reason = VlmReasonerAdapter.reason
@@ -239,40 +260,40 @@ def _native_call_gemini(
     data = None
     active_model = candidate_models[0]
 
-    with httpx.Client(timeout=self._timeout) as client:
-        for model_name in candidate_models:
-            url = (
-                f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{model_name}:generateContent?key={api_key.strip()}"
-            )
-            resp = client.post(
-                url,
-                headers=headers,
-                json={
-                    "contents": [{"parts": parts}],
-                    "generationConfig": {
-                        "maxOutputTokens": 512,
-                        "temperature": 0.2,
-                        "responseMimeType": "application/json",
-                    },
+    client = _get_persistent_gemini_client(self._timeout)
+    for model_name in candidate_models:
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model_name}:generateContent?key={api_key.strip()}"
+        )
+        resp = client.post(
+            url,
+            headers=headers,
+            json={
+                "contents": [{"parts": parts}],
+                "generationConfig": {
+                    "maxOutputTokens": 512,
+                    "temperature": 0.2,
+                    "responseMimeType": "application/json",
                 },
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                active_model = model_name
-                break
-            body_preview = resp.text[:600]
-            logger.warning(
-                "Gemini API HTTP %s for model=%s: %s",
-                resp.status_code,
-                model_name,
-                body_preview,
-            )
-            last_error = f"HTTP {resp.status_code} on {model_name}: {body_preview}"
-            if resp.status_code == 404:
-                _UNAVAILABLE_404_MODELS.add(model_name)
-            else:
-                break
+            },
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            active_model = model_name
+            break
+        body_preview = resp.text[:600]
+        logger.warning(
+            "Gemini API HTTP %s for model=%s: %s",
+            resp.status_code,
+            model_name,
+            body_preview,
+        )
+        last_error = f"HTTP {resp.status_code} on {model_name}: {body_preview}"
+        if resp.status_code == 404:
+            _UNAVAILABLE_404_MODELS.add(model_name)
+        else:
+            break
 
     if data is None:
         raise RuntimeError(last_error)

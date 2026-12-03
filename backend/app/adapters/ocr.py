@@ -57,6 +57,18 @@ class OcrReaderAdapter:
     ) -> OcrOutput:
         """Extract text lines, bounding boxes, and confidences from a PIL image."""
         rgb_image = image.convert("RGB") if image.mode != "RGB" else image
+        max_dim = max(rgb_image.width, rgb_image.height)
+        inv_scale = 1.0
+        if max_dim > 512:
+            ocr_scale = 512.0 / float(max_dim)
+            inv_scale = 1.0 / ocr_scale
+            rgb_image = rgb_image.resize(
+                (
+                    max(1, round(rgb_image.width * ocr_scale)),
+                    max(1, round(rgb_image.height * ocr_scale)),
+                ),
+                Image.Resampling.LANCZOS,
+            )
         enhanced = ImageEnhance.Contrast(rgb_image).enhance(1.25)
         enhanced = ImageEnhance.Sharpness(enhanced).enhance(1.3)
         bgr_array = cv2.cvtColor(np.array(enhanced), cv2.COLOR_RGB2BGR)
@@ -82,8 +94,8 @@ class OcrReaderAdapter:
                     continue
                 if strict_alnum and not _is_valid_alnum_text(text_clean):
                     continue
-                xs = [float(pt[0]) for pt in polygon]
-                ys = [float(pt[1]) for pt in polygon]
+                xs = [float(pt[0]) * inv_scale for pt in polygon]
+                ys = [float(pt[1]) * inv_scale for pt in polygon]
                 bbox = [
                     round(min(xs), 1),
                     round(min(ys), 1),
