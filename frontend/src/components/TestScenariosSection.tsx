@@ -5,7 +5,6 @@ import type {
   TaskExecutionResponse,
   TaskRequestPayload,
 } from "../types/a11yroute";
-import { fetchSampleAsJpegFile } from "../utils/mediaUtils";
 import {
   formatHumanSpokenGuidance,
   sanitizeForSpeech,
@@ -126,26 +125,6 @@ export const TEST_CASE_SCENARIOS: TestCaseScenarioSpec[] = [
 
 type OverlayMode = "all" | "yolo" | "ocr" | "off";
 
-function withAbortSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) {
-    return Promise.reject(new DOMException("Aborted", "AbortError"));
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(value);
-      },
-      (err) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(err);
-      }
-    );
-  });
-}
-
 interface TestScenariosSectionProps {
   metrics: SystemMetrics | null;
   onTelemetryUpdated?: () => void;
@@ -230,10 +209,26 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
       updateSpeakingState(false);
 
       try {
-        const jpegFile = await withAbortSignal(
-          fetchSampleAsJpegFile(scenario.sampleUrl, scenario.sampleFilename),
-          controller.signal
-        );
+        const sampleRes = await fetch(scenario.sampleUrl, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!sampleRes.ok) {
+          throw new Error(
+            `Sample image '${scenario.sampleUrl}' returned HTTP ${sampleRes.status}.`
+          );
+        }
+        const sampleBlob = await sampleRes.blob();
+        if (!sampleBlob || sampleBlob.size === 0) {
+          throw new Error(`Sample image '${scenario.sampleUrl}' is empty.`);
+        }
+        const fallbackMime = scenario.sampleFilename.toLowerCase().endsWith(".png")
+          ? "image/png"
+          : "image/jpeg";
+        const sampleFile = new File([sampleBlob], scenario.sampleFilename, {
+          type: sampleBlob.type || fallbackMime,
+        });
+
         if (didTimeout) {
           throw new Error("Scenario request timed out after 12s.");
         }
@@ -242,10 +237,10 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
         if (previewUrlRef.current) {
           URL.revokeObjectURL(previewUrlRef.current);
         }
-        const objectUrl = URL.createObjectURL(jpegFile);
+        const objectUrl = URL.createObjectURL(sampleFile);
         previewUrlRef.current = objectUrl;
         setPreviewUrl(objectUrl);
-        setActiveFileName(jpegFile.name);
+        setActiveFileName(sampleFile.name);
 
         const explicitPayload: TaskRequestPayload = {
           task_description: scenario.payload.task_description,
@@ -264,7 +259,7 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
           },
         };
 
-        const result = await api.routeTaskWithImage(explicitPayload, jpegFile, {
+        const result = await api.routeTaskWithImage(explicitPayload, sampleFile, {
           signal: controller.signal,
           timeoutMs: 12000,
         });
@@ -512,9 +507,27 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
                   2. Scenario Frame &amp; 3D Cone
                 </h3>
                 <span className="font-mono text-[11px] text-emerald-400">
-                  640×480 JPEG
+                  {scenarioResult?.image_width && scenarioResult?.image_height
+                    ? `${scenarioResult.image_width}×${scenarioResult.image_height}`
+                    : "Sample Frame"}
                 </span>
               </div>
+
+              {backendError && (
+                <div
+                  role="alert"
+                  className="mb-3 flex flex-wrap items-center justify-between gap-2 break-words rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 font-mono text-xs text-rose-300"
+                >
+                  <span>{backendError}</span>
+                  <button
+                    type="button"
+                    onClick={() => void runScenario(selectedSpec)}
+                    className="rounded-lg border border-rose-400/40 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/30"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
 
               <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-white/10 bg-[#08090D]">
                 {previewUrl ? (
