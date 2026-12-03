@@ -21,7 +21,7 @@ interface DecisionNodeSpec {
 const DECISION_NODES: DecisionNodeSpec[] = [
   {
     id: "yolov8n_detector",
-    stepTitle: "Node 1: YOLOWorld Vision",
+    stepTitle: "Node 1: YOLOv8n Vision",
     modelSubtitle: "Spatial object & obstacle scan",
     baselineMsLabel: "~45 ms",
     defaultTone: "emerald",
@@ -56,14 +56,6 @@ function buildPlainEnglishDecision(result: TaskExecutionResponse): string {
     vlmStage && (vlmStage.status === "executed" || vlmStage.status === "escalated_executed")
   );
 
-  const isOfflineFailover =
-    vlmStage?.status === "skipped_offline" ||
-    result.vlm_output?.provider_mode === "local_offline_fallback";
-
-  if (isOfflineFailover) {
-    return `Offline failover mode active: Cloud VLM skipped cleanly (Node 3: OFFLINE FALLBACK), resolving locally via YOLOWorld + PP-OCRv4 in ${latency} ms.`;
-  }
-
   if (result.plan.escalation_blocked_by_budget) {
     return `Local perception flagged uncertainty, and Battery Saver capped execution at ${latency} ms instead of calling Cloud VLM. An explicit safety caution was surfaced.`;
   }
@@ -73,11 +65,11 @@ function buildPlainEnglishDecision(result: TaskExecutionResponse): string {
   }
 
   if (vlmRan && yoloRan) {
-    return `High complexity triggered YOLOWorld Vision + Cloud VLM in ${latency} ms while pruning unnecessary OCR.`;
+    return `High complexity triggered YOLOv8n Vision + Cloud VLM in ${latency} ms while pruning unnecessary OCR.`;
   }
 
   if (yoloRan && ocrRan && !vlmRan) {
-    return `YOLOWorld Vision and PP-OCRv4 Reader resolved the scene locally in ${latency} ms. Cloud VLM was skipped, saving ${costSaved}% compute cost.`;
+    return `YOLOv8n Vision and PP-OCRv4 Reader resolved the scene locally in ${latency} ms. Cloud VLM was skipped, saving ${costSaved}% compute cost.`;
   }
 
   if (yoloRan && !vlmRan) {
@@ -89,12 +81,12 @@ function buildPlainEnglishDecision(result: TaskExecutionResponse): string {
     const targetPhrase = topLabels
       ? `${topLabels} (${detections.length} detection${detections.length === 1 ? "" : "s"})`
       : "objects ahead";
-    return `Local YOLOWorld resolved ${targetPhrase} in ${latency} ms. Skipped PP-OCRv4 and Cloud VLM to protect safety and save ${costSaved}% battery.`;
+    return `Local YOLOv8n resolved ${targetPhrase} in ${latency} ms. Skipped PP-OCRv4 and Cloud VLM to protect safety and save ${costSaved}% battery.`;
   }
 
   if (ocrRan && !vlmRan) {
     const lineCount = result.ocr_output?.line_count ?? 0;
-    return `PP-OCRv4 extracted ${lineCount} line${lineCount === 1 ? "" : "s"} locally in ${latency} ms. Skipped YOLOWorld and Cloud VLM, saving ${costSaved}% battery.`;
+    return `PP-OCRv4 extracted ${lineCount} line${lineCount === 1 ? "" : "s"} locally in ${latency} ms. Skipped YOLOv8n and Cloud VLM, saving ${costSaved}% battery.`;
   }
 
   return `Completed adaptive routing in ${latency} ms, saving ${costSaved}% battery compared to always calling Cloud VLM.`;
@@ -141,15 +133,10 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
             const isSkipped = hasResult && !node && !stage;
             const status = stage?.status;
             const isBlocked = status === "blocked_by_budget";
-            const isOfflineNode = status === "skipped_offline";
             const isEscalated =
-              !isOfflineNode &&
-              (Boolean(node?.triggered_by_escalation) || status === "escalated_executed");
+              Boolean(node?.triggered_by_escalation) || status === "escalated_executed";
             const isActiveVlm =
-              !isOfflineNode &&
-              spec.id === "vlm_contextual_reasoner" &&
-              hasResult &&
-              !isSkipped;
+              spec.id === "vlm_contextual_reasoner" && hasResult && !isSkipped;
 
             let cardClasses =
               "border-white/[0.08] bg-[#08090D] text-white";
@@ -160,10 +147,6 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
               cardClasses = "border-white/[0.05] bg-[#08090D]/60 opacity-55";
               pillClasses = "bg-white/5 text-slate-400";
               pillText = "SKIPPED";
-            } else if (isOfflineNode) {
-              cardClasses = "border-amber-500/40 bg-amber-500/10";
-              pillClasses = "bg-amber-500 text-slate-950 font-semibold";
-              pillText = "OFFLINE FALLBACK";
             } else if (isBlocked) {
               cardClasses = "border-rose-500/40 bg-rose-500/10";
               pillClasses = "bg-rose-500/20 text-rose-300";
@@ -195,10 +178,7 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
               } else if (spec.id === "paddleocr_reader" && result?.ocr_output) {
                 detailLine = `Extracted ${result.ocr_output.line_count} readable text line${result.ocr_output.line_count === 1 ? "" : "s"}`;
               } else if (spec.id === "vlm_contextual_reasoner") {
-                if (isOfflineNode) {
-                  detailLine =
-                    "Node 3: OFFLINE FALLBACK — Cloud VLM skipped; local YOLOWorld + PP-OCRv4 active";
-                } else if (isBlocked) {
+                if (isBlocked) {
                   detailLine = "Paused to honor Battery Saver latency limit";
                 } else if (result?.vlm_output) {
                   const verifierNote = verifierStage

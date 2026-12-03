@@ -23,19 +23,13 @@ from app.schemas.task import (
     PlanEdge,
     PlanNode,
     RiskAssessment,
-    StageExecutionResult,
     TaskCategory,
     TaskProfile,
     TaskRequest,
     VisionOutput,
     VlmOutput,
 )
-from app.services.detector import (
-    ASSISTIVE_VOCABULARY,
-    FOREGROUND_CLASSES,
-    NAVIGATION_CLASSES,
-    STRICT_LOCAL_CONFIDENCE,
-)
+from app.services.detector import NAVIGATION_CLASSES, STRICT_LOCAL_CONFIDENCE
 
 _exec_tls = threading.local()
 _orig_execute_plan = ExecutionEngine.execute_plan
@@ -75,13 +69,6 @@ def _can_take_fast_local_exit(
         return True, reasons, codes
 
     detections = vision_output.detections
-    # Live webcam & full-budget scans evaluate every >=0.25 candidate strictly;
-    # legacy compact balanced API calls (source!="webcam", budget<1500ms) only ignore <0.35 non-vocabulary COCO noise when verified navigation obstacles already exist.
-    is_live_or_high_budget = (
-        request.source == "webcam"
-        or (budget is not None and budget.max_latency_ms >= 1500)
-    )
-    vocab_set = set(ASSISTIVE_VOCABULARY)
     verified_nav = [
         d
         for d in detections
@@ -89,21 +76,9 @@ def _can_take_fast_local_exit(
         and d.confidence >= STRICT_LOCAL_CONFIDENCE
         and getattr(d, "verified_local", False)
     ]
-    if is_live_or_high_budget or not verified_nav:
-        unverified = [
-            d for d in detections if not getattr(d, "verified_local", False)
-        ]
-    else:
-        unverified = [
-            d
-            for d in detections
-            if not getattr(d, "verified_local", False)
-            and (
-                d.label in FOREGROUND_CLASSES
-                or (d.label in vocab_set and d.confidence >= 0.35)
-                or d.confidence >= 0.38
-            )
-        ]
+    unverified = [
+        d for d in detections if not getattr(d, "verified_local", False)
+    ]
 
     if not verified_nav:
         codes.append("no_verified_navigation_obstacle")
@@ -119,25 +94,11 @@ def _can_take_fast_local_exit(
         )
 
     has_person = any(d.label == "person" for d in detections)
-    if is_live_or_high_budget:
-        if has_person and len(detections) > 1:
-            codes.append("person_with_object_salience")
-            reasons.append(
-                "person_object_interaction: person detected alongside another object — escalating to VLM for held/nearby item identification"
-            )
-    else:
-        non_person_non_vehicle = [
-            d
-            for d in detections
-            if d.label != "person"
-            and d.label not in {"car", "bus", "truck", "motorcycle", "bicycle", "traffic light", "stop sign"}
-            and (d.label in vocab_set or d.confidence >= 0.38)
-        ]
-        if has_person and non_person_non_vehicle:
-            codes.append("person_with_object_salience")
-            reasons.append(
-                "person_object_interaction: person detected alongside foreground item — escalating to VLM"
-            )
+    if has_person and len(detections) > 1:
+        codes.append("person_with_object_salience")
+        reasons.append(
+            "person_object_interaction: person detected alongside another object — escalating to VLM for held/nearby item identification"
+        )
 
     return len(codes) == 0, reasons, codes
 
@@ -233,31 +194,6 @@ def _salience_evaluate_escalation_rules(
     return reasons, codes
 
 
-def _build_offline_failover_message(
-    vision_output: Optional[VisionOutput],
-    ocr_output: Optional[OcrOutput],
-) -> str:
-    """Build a calm, honest local-only spoken caveat when Cloud VLM is offline."""
-    parts: List[str] = []
-    if vision_output is not None and vision_output.detections:
-        verified = [d for d in vision_output.detections if d.verified_local]
-        if verified:
-            top = verified[0]
-            bearing = describe_spatial_direction(top.bbox, vision_output.image_width)
-            parts.append(f"{top.label} {bearing}")
-        elif vision_output.uncertain_count > 0:
-            parts.append("unverified object nearby, confirm before handling")
-
-    if ocr_output is not None and ocr_output.line_count > 0:
-        snippets = [line.text.strip() for line in ocr_output.lines[:3] if line.text.strip()]
-        if snippets:
-            parts.append(f"text reads {' '.join(snippets)}")
-
-    if parts:
-        return f"Cloud offline: local vision active — {'; '.join(parts)}."
-    return "Cloud offline: local vision active — no immediate obstacles or readable text found."
-
-
 def _salience_execute_plan(
     self: ExecutionEngine,
     request: TaskRequest,
@@ -268,35 +204,21 @@ def _salience_execute_plan(
     registry=None,
     image=None,
 ) -> ExecutionBundle:
-    """Thread-local budget injection plus concurrent OCR+VLM escalation, offline failover, and spatial fusion."""
+    """Thread-local budget injection plus concurrent OCR+VLM escalation and spatial fusion."""
     effective_plan = plan
     deferred_ocr_node: Optional[PlanNode] = None
-    is_offline = bool(getattr(request, "offline_mode", False))
     has_upfront_vlm = any(
         n.component_id == "vlm_contextual_reasoner" for n in plan.nodes
     )
-    if is_offline and has_upfront_vlm:
-        effective_plan = effective_plan.model_copy(
-            update={
-                "nodes": [
-                    n for n in effective_plan.nodes if n.component_id != "vlm_contextual_reasoner"
-                ],
-                "skipped_components": list(
-                    dict.fromkeys([*effective_plan.skipped_components, "vlm_contextual_reasoner"])
-                ),
-            }
-        )
-        has_upfront_vlm = False
-
     if request.source == "webcam" and not has_upfront_vlm and image is not None:
-        ocr_nodes = [n for n in effective_plan.nodes if n.component_id == "paddleocr_reader"]
-        has_yolo = any(n.component_id == "yolov8n_detector" for n in effective_plan.nodes)
+        ocr_nodes = [n for n in plan.nodes if n.component_id == "paddleocr_reader"]
+        has_yolo = any(n.component_id == "yolov8n_detector" for n in plan.nodes)
         if ocr_nodes and has_yolo:
             deferred_ocr_node = ocr_nodes[0]
-            effective_plan = effective_plan.model_copy(
+            effective_plan = plan.model_copy(
                 update={
                     "nodes": [
-                        n for n in effective_plan.nodes if n.component_id != "paddleocr_reader"
+                        n for n in plan.nodes if n.component_id != "paddleocr_reader"
                     ],
                 }
             )
@@ -337,32 +259,6 @@ def _salience_execute_plan(
         bundle.ocr_output = o_out
         bundle.stages.insert(-1 if bundle.stages else 0, ocr_res)
         bundle.plan.nodes.insert(-1 if bundle.plan.nodes else 0, deferred_ocr_node)
-
-    # Guarantee offline failover caveat even if Fast Local Exit skipped runtime escalation
-    if is_offline and bundle.vlm_output is None:
-        offline_msg = _build_offline_failover_message(bundle.vision_output, bundle.ocr_output)
-        bundle.vlm_output = VlmOutput(
-            assistive_response=offline_msg,
-            reasoning_summary="Node 3: OFFLINE FALLBACK — resolved locally via YOLOWorld + PP-OCRv4.",
-            confidence=0.75,
-            primary_objects=[],
-            safety_warnings=[],
-            evidence_sources=["yolov8n_detector", "paddleocr_reader", "local_offline_fallback"],
-            provider_mode="local_offline_fallback",
-            inference_latency_ms=0.0,
-        )
-        if not any(s.component_id == "vlm_contextual_reasoner" for s in bundle.stages):
-            bundle.stages.insert(
-                -1 if bundle.stages else 0,
-                StageExecutionResult(
-                    component_id="vlm_contextual_reasoner",
-                    component_name="Node 3: OFFLINE FALLBACK",
-                    status="skipped_offline",
-                    detail="Node 3: OFFLINE FALLBACK — Cloud VLM skipped; local YOLOWorld + PP-OCRv4 active.",
-                    measured_ms=0.0,
-                    triggered_by_escalation=False,
-                ),
-            )
 
     # Fuse Cloud VLM semantic identity with YOLO's spatial bbox/bearing when unverified candidates existed
     if (
@@ -478,77 +374,6 @@ def _non_blocking_runtime_escalation(
 
     vlm_comp = registry.get("vlm_contextual_reasoner")
     ocr_comp = registry.get("paddleocr_reader")
-
-    # Offline Failover Simulator: skip Cloud VLM completely and resolve via local YOLOWorld + PP-OCRv4
-    if getattr(request, "offline_mode", False):
-        reason_summary = "; ".join(escalation_reasons)
-        new_nodes = list(pre_verifier_nodes)
-        extra_ocr_stage: Optional[StageExecutionResult] = None
-        updated_ocr_output = ocr_output
-        if updated_ocr_output is None and image is not None and ocr_comp is not None:
-            ocr_node = PlanNode(
-                step_index=len(new_nodes) + 1,
-                component_id=ocr_comp.id,
-                component_name=ocr_comp.name,
-                component_type=ocr_comp.component_type,
-                role_in_plan="Offline failover local text extraction",
-                availability_status=ocr_comp.availability_status,
-                expected_latency_ms=ocr_comp.expected_latency_ms,
-                expected_cost_units=ocr_comp.expected_cost_units,
-                selection_reason="Offline failover executed PP-OCRv4 locally without Cloud VLM.",
-                depends_on=[n.component_id for n in new_nodes[-1:]] or [],
-                triggered_by_escalation=True,
-                escalation_reason=reason_summary,
-            )
-            extra_ocr_stage, _, o_out, _ = self._execute_single_node(
-                node=ocr_node,
-                request=request,
-                profile=profile,
-                risk=risk,
-                image=image,
-                vision_output=vision_output,
-                ocr_output=None,
-                escalation_reasons=escalation_reasons,
-                triggered_by_escalation=True,
-            )
-            if o_out is not None:
-                updated_ocr_output = o_out
-            new_nodes.append(ocr_node)
-            plan.skipped_components = [
-                c for c in plan.skipped_components if c != "paddleocr_reader"
-            ]
-
-        offline_text = _build_offline_failover_message(vision_output, updated_ocr_output)
-        offline_vlm = VlmOutput(
-            assistive_response=offline_text,
-            reasoning_summary="Node 3: OFFLINE FALLBACK — Cloud VLM bypassed; local YOLOWorld + PP-OCRv4 active.",
-            confidence=0.72,
-            primary_objects=[],
-            safety_warnings=[],
-            evidence_sources=["yolov8n_detector", "paddleocr_reader", "local_offline_fallback"],
-            provider_mode="local_offline_fallback",
-            inference_latency_ms=0.0,
-        )
-        offline_stage = StageExecutionResult(
-            component_id=vlm_comp.id if vlm_comp else "vlm_contextual_reasoner",
-            component_name="Node 3: OFFLINE FALLBACK",
-            status="skipped_offline",
-            detail="Node 3: OFFLINE FALLBACK — Cloud offline; local YOLOWorld + PP-OCRv4 resolved scene.",
-            measured_ms=0.0,
-            triggered_by_escalation=True,
-            escalation_reason=reason_summary,
-        )
-        for v_node in verifier_nodes:
-            new_nodes.append(v_node)
-        for idx, n in enumerate(new_nodes, start=1):
-            n.step_index = idx
-        plan.nodes = new_nodes
-        plan.escalation_reasons = escalation_reasons
-        plan.decision_rationale.append(
-            "Connectivity set to Offline: Cloud VLM skipped (Node 3: OFFLINE FALLBACK); local vision + PP-OCRv4 active."
-        )
-        return offline_stage, extra_ocr_stage, updated_ocr_output, offline_vlm, plan, []
-
     used_cost = sum(n.expected_cost_units for n in pre_verifier_nodes)
     elapsed_ms = sum(r.measured_ms for r in executed_results)
 

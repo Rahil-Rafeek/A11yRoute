@@ -29,7 +29,6 @@ export interface TaskRequestPayload {
   max_latency_ms?: number;
   max_cost_units?: number;
   source?: "static" | "webcam";
-  offline_mode?: boolean;
   image_metadata?: ImageMetadata;
 }
 

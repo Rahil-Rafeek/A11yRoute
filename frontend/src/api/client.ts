@@ -77,9 +77,6 @@ export const api = {
     if (payload.source) {
       formData.append("source", payload.source);
     }
-    if (payload.offline_mode !== undefined) {
-      formData.append("offline_mode", String(payload.offline_mode));
-    }
     if (payload.image_metadata) {
       formData.append("low_light", String(payload.image_metadata.low_light));
       formData.append("motion_blur", String(payload.image_metadata.motion_blur));

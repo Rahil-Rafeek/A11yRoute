@@ -163,7 +163,7 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
       label: "Model Execution",
       detail: result
         ? `${result.actual_total_latency_ms.toFixed(0)} ms`
-        : "YOLOWorld / OCR",
+        : "YOLOv8n / OCR",
       state: isSubmitting
         ? "active"
         : result?.ocr_output && !result?.vision_output
@@ -178,7 +178,7 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
               .map((s) => s.component_name)
               .join(" → ") || "heuristic triage"
           }`
-        : "Runs selected ONNX edge adapters (YOLOWorld vision / PP-OCRv4 text).",
+        : "Runs selected ONNX edge adapters (YOLOv8n vision / PP-OCRv4 text).",
       decisionRule:
         "Executes fast local perception lazily on CPU/ONNX, keeping heavy Cloud VLM unscheduled.",
       confidenceLabel: visionConfPct

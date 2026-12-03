@@ -30,7 +30,7 @@ export const TEST_CASE_SCENARIOS: TestCaseScenarioSpec[] = [
   {
     id: "street_crosswalk",
     title: "01 · Street Crosswalk",
-    subtitle: "Instant local YOLOWorld hazard detection · skips Cloud VLM",
+    subtitle: "Instant local YOLOv8n hazard detection · skips Cloud VLM",
     badgeText: "800ms cap",
     sampleUrl: "/samples/street_bus.jpg",
     sampleFilename: "street_bus.jpg",
@@ -87,7 +87,7 @@ export const TEST_CASE_SCENARIOS: TestCaseScenarioSpec[] = [
   {
     id: "exit_sign",
     title: "04 · Emergency Exit Sign",
-    subtitle: "Local YOLOWorld + PP-OCRv4 detect-then-read cascade",
+    subtitle: "Local YOLOv8n + PP-OCRv4 detect-then-read cascade",
     badgeText: "800ms cap",
     sampleUrl: "/samples/exit_door_scene.jpg",
     sampleFilename: "exit_door_scene.jpg",

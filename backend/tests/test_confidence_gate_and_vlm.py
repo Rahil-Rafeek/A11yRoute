@@ -77,7 +77,7 @@ def test_strict_confidence_gate_tags_verified_vs_uncertain() -> None:
     img = Image.fromarray(np.full((320, 320, 3), 180, dtype=np.uint8))
     out = adapter.detect(img)
 
-    assert STRICT_LOCAL_CONFIDENCE == 0.78
+    assert STRICT_LOCAL_CONFIDENCE == 0.68
     assert out.object_count == 2
     assert out.verified_count == 1
     assert out.uncertain_count == 1

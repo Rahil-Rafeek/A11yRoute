@@ -112,10 +112,6 @@ class TaskRequest(BaseModel):
         default=None,
         description="Origin of the visual frame ('static' | 'webcam')",
     )
-    offline_mode: bool = Field(
-        default=False,
-        description="When True, simulate offline failover and skip Cloud VLM calls.",
-    )
     image_metadata: Optional[ImageMetadata] = None
 
 
