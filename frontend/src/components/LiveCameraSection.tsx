@@ -651,6 +651,34 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     }
   };
 
+  const handleUploadSystemImageClick = () => {
+    // Stop active webcam session, timers, speech, and camera stream immediately on click
+    scanSessionIdRef.current += 1;
+    reqTokenRef.current += 1;
+    clearScheduledScan();
+
+    if (speechSupported) {
+      window.speechSynthesis.cancel();
+    }
+    updateSpeakingState(false);
+
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+
+    setStreamReady(false);
+    setIsSubmitting(false);
+    setIsPaused(true);
+    setLoopStatus("idle");
+    setInputMode("upload");
+
+    fileInputRef.current?.click();
+  };
+
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -852,7 +880,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                 role="tab"
                 type="button"
                 aria-selected={inputMode === "upload"}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={handleUploadSystemImageClick}
                 className={`rounded-lg px-3 py-1.5 font-sans text-xs font-semibold transition-all duration-150 active:scale-[0.98] ${
                   inputMode === "upload"
                     ? "bg-emerald-500 text-slate-950"
@@ -896,7 +924,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                     </p>
                     <button
                       type="button"
-                      onClick={() => fileInputRef.current?.click()}
+                      onClick={handleUploadSystemImageClick}
                       className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
                     >
                       Upload System Image
@@ -1100,7 +1128,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                 </p>
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={handleUploadSystemImageClick}
                   className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950"
                 >
                   Upload System Image
