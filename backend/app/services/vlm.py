@@ -1,4 +1,4 @@
-"""Native Gemini (x-goog-api-key) + OpenRouter VLM service for Node 3 contextual reasoning."""
+"""Native Gemini (?key= query auth) + YOLOWorld & salience router wiring for Node 3."""
 
 import json
 import logging
@@ -12,7 +12,9 @@ import httpx
 from dotenv import load_dotenv
 from PIL import Image
 
-import app.services.detector  # noqa: F401 - activates Node 1 YOLOWorld assistive upgrade
+import app.services.detector  # noqa: F401 - activates Node 1 YOLOWorld two-tier detector
+import app.services.router  # noqa: F401 - activates universal salience & uncertainty router
+from app.adapters.vision import describe_spatial_direction
 from app.adapters.vlm import (
     VlmReasonerAdapter,
     _encode_image_base64,
@@ -41,6 +43,7 @@ GEMINI_FALLBACK_MODELS = (
 _UNAVAILABLE_404_MODELS: set[str] = set()
 
 _orig_init = VlmReasonerAdapter.__init__
+_orig_reason = VlmReasonerAdapter.reason
 
 
 def _pathed_init(
@@ -75,31 +78,39 @@ def _native_build_grounded_prompt(
     ocr_output: Optional[OcrOutput],
     escalation_reasons: List[str],
 ) -> str:
-    verified_summary = (
-        [
-            {"label": d.label, "confidence": d.confidence}
-            for d in vision_output.detections[:6]
-            if getattr(d, "verified_local", d.confidence >= 0.68)
-        ]
-        if vision_output is not None
-        else "not_run"
-    )
+    spatial_hints = []
+    if vision_output is not None:
+        for d in vision_output.detections[:6]:
+            bearing = describe_spatial_direction(d.bbox, vision_output.image_width)
+            status = "verified_nav" if getattr(d, "verified_local", False) else "unverified_candidate"
+            spatial_hints.append(
+                {
+                    "label": d.label,
+                    "confidence": d.confidence,
+                    "tier": status,
+                    "bearing": bearing,
+                }
+            )
     ocr_text = (
         ocr_output.full_text.strip()
         if ocr_output is not None and ocr_output.line_count > 0
         else "none"
     )
     return (
-        "You are the vision engine of smart glasses for a blind user. Focus on the central "
-        "physical object or document in the scene (ignore surrounding browser tabs or UI "
-        "borders if this is a screenshot). In 1–2 concise sentences (under 25 words), state "
-        "clearly what the object is, any important printed text or dosage, and whether there "
-        "is any immediate safety hazard.\n"
+        "You are the real-time vision engine of AI smart glasses for a blind user. "
+        "Analyze the scene holistically and respond in 1–2 clear, direct sentences (max 28 words):\n"
+        "1. If a person is holding or presenting an object toward the camera, identify the exact "
+        "object in their hand (and any readable text/dosage) rather than just announcing a person.\n"
+        "2. If text, labels, medicine packaging, or signs are visible, read the key "
+        "name/dosage/warning accurately.\n"
+        "3. If navigating indoors or outdoors, state the primary obstacle, drop-off "
+        "(stairs/curb), or moving vehicle with its direction (left, center, right) and immediate safety action.\n"
+        "Never mention browser UI or screenshots unless no physical scene exists.\n"
         f"User Query: {request.task_description}\n"
-        f"Verified Local Detections (>=0.68): {json.dumps(verified_summary)}\n"
+        f"Spatial Detections & Bearing Hints: {json.dumps(spatial_hints)}\n"
         f"PP-OCRv4 Extracted Text: {ocr_text}\n"
-        'Respond either directly in plain concise sentences or JSON {"assistive_response": '
-        'str, "primary_objects": [str], "confidence": float, "safety_warnings": [str]}.'
+        'Return ONLY valid JSON: {"assistive_response": "...", "primary_objects": ["..."], '
+        '"hazard_level": "none|caution|danger", "confidence": 0.0}'
     )
 
 
@@ -115,13 +126,12 @@ def _parse_gemini_json_cleanly(raw_text: str) -> Dict[str, Any]:
     """Parse Gemini JSON cleanly, using regex extraction on truncated/malformed payloads."""
     cleaned = _strip_markdown_fences(raw_text)
 
-    for candidate in (cleaned,):
-        try:
-            parsed = json.loads(candidate)
-            if isinstance(parsed, dict) and parsed.get("assistive_response"):
-                return parsed
-        except json.JSONDecodeError:
-            pass
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict) and parsed.get("assistive_response"):
+            return parsed
+    except json.JSONDecodeError:
+        pass
 
     brace_match = re.search(r"(\{.*\})", cleaned, flags=re.DOTALL)
     if brace_match:
@@ -132,7 +142,6 @@ def _parse_gemini_json_cleanly(raw_text: str) -> Dict[str, Any]:
         except json.JSONDecodeError:
             pass
 
-    # Regex fallback for truncated or fence-wrapped JSON responses
     speech_match = re.search(
         r'"assistive_response"\s*:\s*"((?:[^"\\]|\\.)*)"', cleaned
     ) or re.search(r'"assistive_response"\s*:\s*"([^"\n]+)', cleaned)
@@ -146,6 +155,9 @@ def _parse_gemini_json_cleanly(raw_text: str) -> Dict[str, Any]:
             if obj.strip()
         ][:4]
 
+    hazard_match = re.search(r'"hazard_level"\s*:\s*"(none|caution|danger)"', cleaned, re.IGNORECASE)
+    hazard_level = hazard_match.group(1).lower() if hazard_match else "none"
+
     if speech_match:
         extracted = (
             speech_match.group(1)
@@ -156,12 +168,14 @@ def _parse_gemini_json_cleanly(raw_text: str) -> Dict[str, Any]:
         return {
             "assistive_response": extracted,
             "primary_objects": primary_objects,
+            "hazard_level": hazard_level,
             "reasoning_summary": "Extracted speech from Gemini JSON response.",
-            "confidence": 0.85,
-            "safety_warnings": [],
+            "confidence": 0.86,
+            "safety_warnings": (
+                [f"Hazard level: {hazard_level}"] if hazard_level in {"caution", "danger"} else []
+            ),
         }
 
-    # Plain-text response safety: ensure raw JSON syntax never leaks to TTS
     if cleaned.lstrip().startswith("{") or '"assistive_response"' in cleaned:
         fallback_speech = (
             f"Detected {', '.join(primary_objects)} ahead."
@@ -174,9 +188,12 @@ def _parse_gemini_json_cleanly(raw_text: str) -> Dict[str, Any]:
     return {
         "assistive_response": fallback_speech,
         "primary_objects": primary_objects,
+        "hazard_level": hazard_level,
         "reasoning_summary": "Parsed Gemini response cleanly without raw JSON leakage.",
         "confidence": 0.82,
-        "safety_warnings": [],
+        "safety_warnings": (
+            [f"Hazard level: {hazard_level}"] if hazard_level in {"caution", "danger"} else []
+        ),
     }
 
 
@@ -211,7 +228,9 @@ def _native_call_gemini(
 
     configured_model = (os.getenv("GEMINI_MODEL") or GEMINI_ENGINE_LABEL).strip()
     raw_candidates = list(dict.fromkeys([configured_model, *GEMINI_FALLBACK_MODELS]))
-    candidate_models = [m for m in raw_candidates if m not in _UNAVAILABLE_404_MODELS] or raw_candidates
+    candidate_models = [
+        m for m in raw_candidates if m not in _UNAVAILABLE_404_MODELS
+    ] or raw_candidates
     headers = {
         "Content-Type": "application/json",
     }
@@ -261,6 +280,11 @@ def _native_call_gemini(
     raw_text = str(data["candidates"][0]["content"]["parts"][0]["text"]).strip()
     parsed = _parse_gemini_json_cleanly(raw_text)
     normalized = self._normalize_api_payload(parsed)
+
+    hazard_level = str(parsed.get("hazard_level", "none")).strip().lower()
+    if hazard_level in {"caution", "danger"} and not normalized["safety_warnings"]:
+        normalized["safety_warnings"] = [f"Scene hazard level: {hazard_level}"]
+
     normalized["engine"] = active_model
     normalized["reasoning_summary"] = (
         f"Active engine: {active_model} — {normalized['reasoning_summary']}"
@@ -312,7 +336,7 @@ def _native_reason(
         except Exception as exc:
             logger.warning(
                 "Gemini ?key= VLM call failed (%s); falling back.",
-                exc,
+                type(exc).__name__,
             )
 
     return _orig_reason(
@@ -327,10 +351,14 @@ def _native_reason(
     )
 
 
-_orig_reason = VlmReasonerAdapter.reason
 VlmReasonerAdapter.__init__ = _pathed_init  # type: ignore[method-assign]
 VlmReasonerAdapter._build_grounded_prompt = _native_build_grounded_prompt  # type: ignore[method-assign]
 VlmReasonerAdapter._call_gemini = _native_call_gemini  # type: ignore[method-assign]
 VlmReasonerAdapter.reason = _native_reason  # type: ignore[method-assign]
 
-__all__ = ["GEMINI_ENGINE_LABEL", "GEMINI_FALLBACK_MODELS", "VlmReasonerAdapter"]
+__all__ = [
+    "GEMINI_ENGINE_LABEL",
+    "GEMINI_FALLBACK_MODELS",
+    "VlmReasonerAdapter",
+    "_parse_gemini_json_cleanly",
+]
