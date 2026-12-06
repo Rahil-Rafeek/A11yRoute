@@ -12,7 +12,7 @@ import {
   formatHumanSpokenGuidance,
   sanitizeForSpeech,
 } from "../utils/speechGuidance";
-import { ArchitecturePipelineBar } from "./ArchitecturePipelineBar";
+import { ArchitecturePipelineBar, hasResultDetection } from "./ArchitecturePipelineBar";
 import { RoutingLedgerPanel } from "./RoutingLedgerPanel";
 import { SpatialMiniRadar } from "./SpatialMiniRadar";
 
@@ -91,6 +91,197 @@ const BUDGET_PRESETS: Array<{
 
 const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MOTION_CELL_DIFF_THRESHOLD = 18;
+const MOTION_CHANGED_CELL_RATIO = 0.08;
+const MOTION_AVG_DELTA_THRESHOLD = 7.5;
+
+const VOICE_COMMAND_MANUAL: Array<{
+  phrase: string;
+  aliases?: string;
+  description: string;
+}> = [
+  {
+    phrase: "Any custom question",
+    aliases: 'e.g. "Is there a bottle ahead?"',
+    description: "Speak any instruction directly — scans the live camera strictly for what you asked.",
+  },
+  {
+    phrase: '"Identify"',
+    aliases: 'or "What is this"',
+    description: "Scans immediately and tells you what object or hazard is ahead.",
+  },
+  {
+    phrase: '"Read text"',
+    description: "Reads visible signs, labels, packaging, or medicine dosages aloud.",
+  },
+  {
+    phrase: '"Describe scene"',
+    aliases: 'or "Max detail"',
+    description: "Gives a detailed overview of obstacles and surroundings.",
+  },
+  {
+    phrase: '"Repeat"',
+    description: "Repeats the most recent spoken response aloud.",
+  },
+  {
+    phrase: '"Battery saver"',
+    description: "Switches to ultra-fast low-power local scanning.",
+  },
+  {
+    phrase: '"Balanced"',
+    description: "Restores standard adaptive speed and accuracy.",
+  },
+  {
+    phrase: '"Offline mode"',
+    aliases: 'or "Online mode"',
+    description: "Switches between on-device offline obstacle vision and cloud assistance.",
+  },
+  {
+    phrase: '"Stop voice"',
+    aliases: 'or "Resume auto scan"',
+    description: "Exits voice listening and resumes automatic 2-second scanning.",
+  },
+];
+
+function computeLumaGridDiff(
+  prev: Uint8Array | null,
+  curr: Uint8Array
+): { avgDelta: number; changedRatio: number; hasSignificantChange: boolean } {
+  if (!prev || prev.length !== curr.length || curr.length === 0) {
+    return { avgDelta: 0, changedRatio: 0, hasSignificantChange: false };
+  }
+  let diffSum = 0;
+  let changedCells = 0;
+  for (let i = 0; i < curr.length; i++) {
+    const diff = Math.abs(curr[i] - prev[i]);
+    diffSum += diff;
+    if (diff >= MOTION_CELL_DIFF_THRESHOLD) {
+      changedCells += 1;
+    }
+  }
+  const avgDelta = diffSum / curr.length;
+  const changedRatio = changedCells / curr.length;
+  return {
+    avgDelta,
+    changedRatio,
+    hasSignificantChange:
+      changedRatio >= MOTION_CHANGED_CELL_RATIO ||
+      avgDelta >= MOTION_AVG_DELTA_THRESHOLD,
+  };
+}
+
+interface GuidanceSavingsSummary {
+  guidance: string | null;
+  showHazardCard: boolean;
+  isPathClear: boolean;
+  responseMs: number | null;
+  fixedBaselineMs: number;
+  speedupRatio: number | null;
+  costSavedPct: number | null;
+  adaptiveHourlyUsd: string;
+}
+
+function buildGuidanceSavingsSummary(
+  result: TaskExecutionResponse | null,
+  fallbackMetrics?: SystemMetrics | null
+): GuidanceSavingsSummary {
+  const guidance = result ? formatHumanSpokenGuidance(result) : null;
+  const detectedObjCount = (result?.vision_output?.detections || []).filter(
+    (d) => d.verified_local !== false
+  ).length;
+  const detectedOcrCount = result?.ocr_output?.line_count ?? 0;
+  const hasRemoteVlmFinding = Boolean(
+    result?.vlm_output &&
+      result.vlm_output.provider_mode !== "local_evidence_synthesizer" &&
+      result.vlm_output.provider_mode !== "local_offline_fallback"
+  );
+  const hasOfflineWarningFinding = Boolean(
+    result?.vlm_output?.provider_mode === "local_offline_fallback" &&
+      (result.vision_output?.uncertain_count ?? 0) > 0
+  );
+  const riskLevel = result?.risk.risk_level ?? "low";
+  const showHazardCard = Boolean(
+    result &&
+      (detectedObjCount > 0 ||
+        detectedOcrCount > 0 ||
+        hasRemoteVlmFinding ||
+        hasOfflineWarningFinding ||
+        riskLevel === "moderate" ||
+        riskLevel === "high" ||
+        riskLevel === "critical")
+  );
+  const isPathClear = Boolean(
+    result &&
+      detectedObjCount === 0 &&
+      detectedOcrCount === 0 &&
+      !hasRemoteVlmFinding &&
+      !hasOfflineWarningFinding &&
+      riskLevel === "low"
+  );
+
+  const baseline = result?.baseline_comparison;
+  const responseMs = result
+    ? result.actual_total_latency_ms
+    : fallbackMetrics && fallbackMetrics.total_tasks_routed > 0
+      ? fallbackMetrics.avg_actual_latency_ms
+      : null;
+  const fixedBaselineMs = baseline?.fixed_pipeline_latency_ms || 1850;
+  const speedupRatio =
+    responseMs && responseMs > 0
+      ? Math.max(1, Math.round(fixedBaselineMs / responseMs))
+      : null;
+  const costSavedPct =
+    baseline?.cost_savings_pct ??
+    (fallbackMetrics && fallbackMetrics.total_tasks_routed > 0
+      ? fallbackMetrics.avg_estimated_cost_savings_pct
+      : null);
+  const costRatio = baseline
+    ? Math.max(
+        0.03,
+        baseline.adaptive_cost_units / baseline.fixed_pipeline_cost_units
+      )
+    : costSavedPct !== null
+      ? Math.max(0.03, 1 - costSavedPct / 100)
+      : 0.14;
+  const adaptiveHourlyUsd = (14.2 * costRatio).toFixed(2);
+
+  return {
+    guidance,
+    showHazardCard,
+    isPathClear,
+    responseMs,
+    fixedBaselineMs,
+    speedupRatio,
+    costSavedPct,
+    adaptiveHourlyUsd,
+  };
+}
+
+function buildDetectionSignature(result: TaskExecutionResponse): string {
+  const w = Math.max(1, result.image_width || 640);
+  const h = Math.max(1, result.image_height || 480);
+  const objs = (result.vision_output?.detections || [])
+    .filter((d) => d.verified_local !== false)
+    .map((d) => {
+      const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = d.bbox || [];
+      const cx = Math.round(((x1 + x2) / 2 / w) * 12);
+      const cy = Math.round(((y1 + y2) / 2 / h) * 12);
+      return `${d.label}@${cx},${cy}`;
+    })
+    .sort()
+    .join("|");
+  const ocr = (result.ocr_output?.full_text || "").trim().toLowerCase();
+  const provider = result.vlm_output?.provider_mode || "";
+  const vlmObjs =
+    provider !== "local_evidence_synthesizer"
+      ? (result.vlm_output?.primary_objects || []).slice().sort().join(",")
+      : "";
+  const uncertain =
+    provider === "local_offline_fallback"
+      ? String(result.vision_output?.uncertain_count ?? 0)
+      : "0";
+  return `${objs}#${ocr}#${vlmObjs}#${uncertain}`;
+}
 
 export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   metrics,
@@ -102,6 +293,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   const [streamReady, setStreamReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [loopStatus, setLoopStatus] = useState<CameraLoopStatus>("idle");
+  const [cooldownSeconds, setCooldownSeconds] = useState<number>(2);
 
   const [budgetTier, setBudgetTier] = useState<BudgetTier>("balanced");
   const [customQuery, setCustomQuery] = useState(
@@ -110,6 +302,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   const [overlayMode, setOverlayMode] = useState<OverlayMode>("all");
 
   const [cameraResult, setCameraResult] = useState<TaskExecutionResponse | null>(null);
+  const [flowchartTransitionKey, setFlowchartTransitionKey] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [backendError, setBackendError] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -122,7 +315,15 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [offlineMode, setOfflineMode] = useState(false);
   const [voiceCommandsEnabled, setVoiceCommandsEnabled] = useState(false);
+  const [showVoiceGuide, setShowVoiceGuide] = useState(false);
   const [lastVoiceHint, setLastVoiceHint] = useState<string | null>(null);
+  const [voiceCommandStatus, setVoiceCommandStatus] = useState<
+    "idle" | "analyzing" | "done"
+  >("idle");
+  const [voiceCommandReply, setVoiceCommandReply] = useState<string | null>(null);
+  const [voiceCommandResult, setVoiceCommandResult] =
+    useState<TaskExecutionResponse | null>(null);
+  const voiceReqTokenRef = useRef(0);
 
   const speechSupported =
     typeof window !== "undefined" && "speechSynthesis" in window;
@@ -133,12 +334,16 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const motionProbeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadedPreviewUrlRef = useRef<string | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
   const scanSessionIdRef = useRef(0);
   const scanTimerRef = useRef<number | null>(null);
+  const cooldownTickRef = useRef<number | null>(null);
+  const cooldownMotionWatchRef = useRef<number | null>(null);
+  const motionSettleTimerRef = useRef<number | null>(null);
   const reqTokenRef = useRef(0);
   const isSpeakingRef = useRef(false);
   const isPausedRef = useRef(isPaused);
@@ -148,7 +353,13 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   isWebcamActiveRef.current = isWebcamActive;
   const lastSpokenKeyRef = useRef<string>("");
   const lastSpokenTextRef = useRef<string>("");
+  const lastDetectionSignatureRef = useRef<string>("");
+  const lastCameraResultRef = useRef<TaskExecutionResponse | null>(null);
+  const lastScanConfigKeyRef = useRef<string>("");
+  const isScanInFlightRef = useRef(false);
   const prevLumaGridRef = useRef<Uint8Array | null>(null);
+  const lastCapturedLumaGridRef = useRef<Uint8Array | null>(null);
+  const motionTriggeredScanRef = useRef(false);
 
   const autoSpeakRef = useRef(autoSpeak);
   autoSpeakRef.current = autoSpeak;
@@ -171,6 +382,18 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     if (scanTimerRef.current !== null) {
       window.clearTimeout(scanTimerRef.current);
       scanTimerRef.current = null;
+    }
+    if (cooldownTickRef.current !== null) {
+      window.clearTimeout(cooldownTickRef.current);
+      cooldownTickRef.current = null;
+    }
+    if (cooldownMotionWatchRef.current !== null) {
+      window.clearInterval(cooldownMotionWatchRef.current);
+      cooldownMotionWatchRef.current = null;
+    }
+    if (motionSettleTimerRef.current !== null) {
+      window.clearTimeout(motionSettleTimerRef.current);
+      motionSettleTimerRef.current = null;
     }
   }, []);
 
@@ -396,6 +619,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         return { file: null, blurryMotion: true };
       }
 
+      lastCapturedLumaGridRef.current = currGrid;
       const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
       return {
         file: dataUrlToJpegFile(dataUrl, "webcam_frame.jpg"),
@@ -404,6 +628,31 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     },
     []
   );
+
+  const sampleLiveVideoLumaGrid = useCallback((): Uint8Array | null => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 3 || video.videoWidth < 320) {
+      return null;
+    }
+    if (!motionProbeCanvasRef.current) {
+      motionProbeCanvasRef.current = document.createElement("canvas");
+      motionProbeCanvasRef.current.width = 32;
+      motionProbeCanvasRef.current.height = 24;
+    }
+    const probeCanvas = motionProbeCanvasRef.current;
+    const ctx = probeCanvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(video, 0, 0, 32, 24);
+    const data = ctx.getImageData(0, 0, 32, 24).data;
+    const grid = new Uint8Array(32 * 24);
+    for (let i = 0; i < grid.length; i++) {
+      const off = i * 4;
+      grid[i] = Math.round(
+        0.299 * data[off] + 0.587 * data[off + 1] + 0.114 * data[off + 2]
+      );
+    }
+    return grid;
+  }, []);
 
   const buildActivePayload = useCallback(
     (
@@ -453,9 +702,16 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       taskOverride?: string
     ): Promise<void> => {
       const reqToken = ++reqTokenRef.current;
+      const scanConfigKey = `${budgetTierRef.current}|${customQueryRef.current.trim()}|${offlineModeRef.current}|${taskOverride || ""}`;
+      const isSilentBackgroundScan =
+        !forceSpeakImmediate && Boolean(lastCameraResultRef.current);
+
+      isScanInFlightRef.current = true;
       try {
         setLoopStatus("scanning");
-        setIsSubmitting(true);
+        if (!isSilentBackgroundScan) {
+          setIsSubmitting(true);
+        }
         setBackendError(null);
         const result = await api.routeTaskWithImage(
           buildActivePayload("webcam", customLatencyMs, taskOverride),
@@ -466,22 +722,19 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
           return;
         }
 
-        const verifiedObjects = (result.vision_output?.detections || []).filter(
-          (d) => d.verified_local !== false
-        ).length;
-        const uncertainObjects = result.vision_output?.uncertain_count ?? 0;
-        const detectedLines = result.ocr_output?.line_count ?? 0;
-        const providerMode = result.vlm_output?.provider_mode;
-        const hasRemoteVlm = Boolean(
-          providerMode &&
-            providerMode !== "local_evidence_synthesizer" &&
-            providerMode !== "local_offline_fallback"
-        );
-        const hasOfflineFinding =
-          providerMode === "local_offline_fallback" &&
-          (verifiedObjects > 0 || detectedLines > 0 || uncertainObjects > 0);
-        const hasRealDetection =
-          verifiedObjects > 0 || detectedLines > 0 || hasRemoteVlm || hasOfflineFinding;
+        const hasRealDetection = hasResultDetection(result);
+        const prevSig = lastDetectionSignatureRef.current;
+        const detectionSig = hasRealDetection ? buildDetectionSignature(result) : "";
+        const configChanged = scanConfigKey !== lastScanConfigKeyRef.current;
+        const detectionChanged = hasRealDetection
+          ? detectionSig !== prevSig
+          : Boolean(prevSig);
+
+        // If a silent background scan sees the exact same stationary object or empty scene,
+        // keep all UI boxes completely still without re-rendering or shaking them.
+        if (isSilentBackgroundScan && !detectionChanged && !configChanged) {
+          return;
+        }
 
         const guidanceText = sanitizeForSpeech(formatHumanSpokenGuidance(result));
         const speechKey = guidanceText
@@ -499,9 +752,19 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
           speechKey.length > 0 &&
           (forceSpeakImmediate || isNewGuidance);
 
+        const shouldAnimateFlowchart =
+          hasRealDetection && (forceSpeakImmediate || detectionSig !== prevSig);
+
+        lastDetectionSignatureRef.current = detectionSig;
+        lastCameraResultRef.current = result;
+        lastScanConfigKeyRef.current = scanConfigKey;
+
         // Flush DOM result synchronously BEFORE starting speech so UI text & audio align cleanly
         flushSync(() => {
           setCameraResult(result);
+          if (shouldAnimateFlowchart) {
+            setFlowchartTransitionKey((prev) => prev + 1);
+          }
           setIsSubmitting(false);
           if (shouldSpeak) {
             setLoopStatus("speaking");
@@ -522,6 +785,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         }
       } finally {
         if (reqTokenRef.current === reqToken) {
+          isScanInFlightRef.current = false;
           setIsSubmitting(false);
         }
       }
@@ -529,14 +793,87 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     [buildActivePayload, speakUtteranceWithTimeout]
   );
 
-  // Ref-stable single-session sequential state machine: scanning -> speak once -> 1000ms cooldown -> scanning
+  // Ref-stable single-session sequential state machine: scanning -> speak once -> 2s (2->1) cooldown -> scanning
   const startScanCycleRef = useRef<(sessionId: number, delayMs: number) => void>(() => undefined);
-  startScanCycleRef.current = (sessionId: number, delayMs: number) => {
+  const beginCooldownRef = useRef<(sessionId: number) => void>(() => undefined);
+
+  beginCooldownRef.current = (sessionId: number) => {
     clearScheduledScan();
     if (
       sessionId !== scanSessionIdRef.current ||
       !isWebcamActiveRef.current ||
-      isPausedRef.current
+      isPausedRef.current ||
+      voiceCommandsEnabledRef.current
+    ) {
+      return;
+    }
+    setCooldownSeconds(2);
+    setLoopStatus("cooldown");
+    cooldownTickRef.current = window.setTimeout(() => {
+      cooldownTickRef.current = null;
+      if (
+        sessionId !== scanSessionIdRef.current ||
+        !isWebcamActiveRef.current ||
+        isPausedRef.current ||
+        voiceCommandsEnabledRef.current
+      ) {
+        return;
+      }
+      setCooldownSeconds(1);
+    }, 1000);
+
+    // Watch for sudden scene changes during cooldown so new objects trigger immediate scan & guidance
+    cooldownMotionWatchRef.current = window.setInterval(() => {
+      if (
+        sessionId !== scanSessionIdRef.current ||
+        !isWebcamActiveRef.current ||
+        isPausedRef.current ||
+        voiceCommandsEnabledRef.current ||
+        isScanInFlightRef.current ||
+        isSpeakingRef.current
+      ) {
+        return;
+      }
+      const baselineGrid = lastCapturedLumaGridRef.current;
+      if (!baselineGrid) return;
+      const liveGrid = sampleLiveVideoLumaGrid();
+      if (!liveGrid) return;
+      const diff = computeLumaGridDiff(baselineGrid, liveGrid);
+      if (diff.hasSignificantChange) {
+        if (cooldownMotionWatchRef.current !== null) {
+          window.clearInterval(cooldownMotionWatchRef.current);
+          cooldownMotionWatchRef.current = null;
+        }
+        motionTriggeredScanRef.current = true;
+        motionSettleTimerRef.current = window.setTimeout(() => {
+          motionSettleTimerRef.current = null;
+          if (
+            sessionId !== scanSessionIdRef.current ||
+            !isWebcamActiveRef.current ||
+            isPausedRef.current ||
+            voiceCommandsEnabledRef.current
+          ) {
+            return;
+          }
+          clearScheduledScan();
+          startScanCycleRef.current(sessionId, 30);
+        }, 120);
+      }
+    }, 140);
+
+    startScanCycleRef.current(sessionId, 2000);
+  };
+
+  startScanCycleRef.current = (sessionId: number, delayMs: number) => {
+    if (scanTimerRef.current !== null) {
+      window.clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    if (
+      sessionId !== scanSessionIdRef.current ||
+      !isWebcamActiveRef.current ||
+      isPausedRef.current ||
+      voiceCommandsEnabledRef.current
     ) {
       return;
     }
@@ -546,7 +883,8 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       if (
         sessionId !== scanSessionIdRef.current ||
         !isWebcamActiveRef.current ||
-        isPausedRef.current
+        isPausedRef.current ||
+        voiceCommandsEnabledRef.current
       ) {
         return;
       }
@@ -555,13 +893,13 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         isSpeakingRef.current ||
         (speechSupported && window.speechSynthesis.speaking)
       ) {
-        startScanCycleRef.current(sessionId, 150);
+        startScanCycleRef.current(sessionId, 200);
         return;
       }
 
       const video = videoRef.current;
       if (!video || video.readyState < 3 || video.videoWidth < 320) {
-        startScanCycleRef.current(sessionId, 150);
+        startScanCycleRef.current(sessionId, 200);
         return;
       }
 
@@ -572,23 +910,35 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         return;
       }
       if (!capture.file) {
-        startScanCycleRef.current(sessionId, 150);
+        startScanCycleRef.current(sessionId, 200);
         return;
       }
 
+      motionTriggeredScanRef.current = false;
       await captureAndAnalyze(sessionId, capture.file, false);
 
       if (
         sessionId !== scanSessionIdRef.current ||
         !isWebcamActiveRef.current ||
-        isPausedRef.current
+        isPausedRef.current ||
+        voiceCommandsEnabledRef.current
       ) {
         return;
       }
 
-      // Single static status update + single 1000ms setTimeout ONLY after speech finishes (or skipped)
-      setLoopStatus("cooldown");
-      startScanCycleRef.current(sessionId, 1000);
+      // If scene already changed while the scan or speech was running, immediately scan the new frame
+      const liveGridAfterScan = sampleLiveVideoLumaGrid();
+      const capturedGrid = lastCapturedLumaGridRef.current;
+      if (liveGridAfterScan && capturedGrid) {
+        const postScanDiff = computeLumaGridDiff(capturedGrid, liveGridAfterScan);
+        if (postScanDiff.hasSignificantChange) {
+          motionTriggeredScanRef.current = true;
+          startScanCycleRef.current(sessionId, 80);
+          return;
+        }
+      }
+
+      beginCooldownRef.current(sessionId);
     }, delayMs);
   };
 
@@ -596,7 +946,8 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     scanSessionIdRef.current += 1;
     clearScheduledScan();
 
-    if (!isWebcamActive || isPaused) {
+    // Separate mode: when Voice Commands is ON, suspend automatic 2s scanning & audio spam completely
+    if (!isWebcamActive || isPaused || voiceCommandsEnabled) {
       setLoopStatus(isPaused ? "paused" : "idle");
       return () => {
         scanSessionIdRef.current += 1;
@@ -611,7 +962,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
       scanSessionIdRef.current += 1;
       clearScheduledScan();
     };
-  }, [isWebcamActive, isPaused]);
+  }, [isWebcamActive, isPaused, voiceCommandsEnabled, clearScheduledScan]);
 
   const handleTogglePaused = () => {
     setIsPaused((prev) => {
@@ -632,7 +983,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
   const triggerCommandScan = useCallback(
     (latencyMs: number, taskOverride?: string) => {
-      if (!isWebcamActiveRef.current || isSubmittingRef.current) return;
+      if (!isWebcamActiveRef.current || isScanInFlightRef.current) return;
       const capture = captureUnmirroredFrameFile(false);
       if (!capture.file) return;
 
@@ -653,8 +1004,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         ) {
           return;
         }
-        setLoopStatus("cooldown");
-        startScanCycleRef.current(sessionId, 1000);
+        beginCooldownRef.current(sessionId);
       })();
     },
     [captureAndAnalyze, captureUnmirroredFrameFile, clearScheduledScan]
@@ -664,44 +1014,161 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     triggerCommandScan(3500);
   };
 
-  // Hands-Free Voice Intent Commands ("Identify", "What is this", "Read text", "Battery saver", "Balanced", "Repeat")
+  // Dedicated Voice Command runner: executes strictly the user's spoken instruction
+  // without interfering with the Spoken Guidance & Savings panel or restarting auto-scan spam.
+  const runVoiceInstructionScan = useCallback(
+    (latencyMs: number, taskOverride?: string) => {
+      if (!isWebcamActiveRef.current) {
+        const msg = "Start the live camera first so I can answer your instruction.";
+        setVoiceCommandReply(msg);
+        setVoiceCommandStatus("done");
+        void speakUtteranceWithTimeout(msg);
+        return;
+      }
+      const capture = captureUnmirroredFrameFile(false);
+      if (!capture.file) {
+        const msg = "Camera frame is not ready yet. Please try again.";
+        setVoiceCommandReply(msg);
+        setVoiceCommandStatus("done");
+        void speakUtteranceWithTimeout(msg);
+        return;
+      }
+
+      const voiceToken = ++voiceReqTokenRef.current;
+      setVoiceCommandStatus("analyzing");
+      void (async () => {
+        try {
+          const result = await api.routeTaskWithImage(
+            buildActivePayload("webcam", latencyMs, taskOverride),
+            capture.file!
+          );
+          if (voiceReqTokenRef.current !== voiceToken) return;
+          const reply = sanitizeForSpeech(formatHumanSpokenGuidance(result));
+          setVoiceCommandResult(result);
+          setVoiceCommandReply(reply);
+          setVoiceCommandStatus("done");
+          lastSpokenTextRef.current = reply;
+          onTelemetryRef.current?.();
+          await speakUtteranceWithTimeout(reply);
+        } catch (err) {
+          if (voiceReqTokenRef.current === voiceToken) {
+            const msg =
+              err instanceof Error ? err.message : "Could not process voice instruction.";
+            setVoiceCommandReply(msg);
+            setVoiceCommandStatus("done");
+          }
+        }
+      })();
+    },
+    [buildActivePayload, captureUnmirroredFrameFile, speakUtteranceWithTimeout]
+  );
+
+  // Hands-Free Voice Intent Commands (isolated from auto-scan & Spoken Guidance & Savings)
   const handleVoiceTranscriptRef = useRef<(transcript: string) => void>(() => undefined);
   handleVoiceTranscriptRef.current = (rawTranscript: string) => {
-    const cmd = rawTranscript.toLowerCase().trim();
+    const cleanedOriginal = rawTranscript.trim();
+    const cmd = cleanedOriginal.toLowerCase();
     if (!cmd) return;
 
+    if (
+      cmd.includes("stop voice") ||
+      cmd.includes("exit voice") ||
+      cmd.includes("voice off") ||
+      cmd.includes("resume auto scan")
+    ) {
+      setLastVoiceHint("Voice Commands: OFF");
+      setVoiceCommandsEnabled(false);
+      return;
+    }
     if (cmd.includes("identify") || cmd.includes("what is this")) {
       setLastVoiceHint("Heard: Identify");
-      triggerCommandScan(2500);
+      runVoiceInstructionScan(2500);
       return;
     }
     if (cmd.includes("read text")) {
       setLastVoiceHint("Heard: Read text");
-      triggerCommandScan(
+      runVoiceInstructionScan(
         2500,
         "Read all printed text, medication dosage instructions, labels, and warning signs"
+      );
+      return;
+    }
+    if (cmd.includes("describe scene") || cmd.includes("max detail")) {
+      setLastVoiceHint("Heard: Describe scene");
+      setBudgetTier("high");
+      runVoiceInstructionScan(
+        3500,
+        "Describe all obstacles, objects, people, and safety details in this scene"
       );
       return;
     }
     if (cmd.includes("battery saver")) {
       setLastVoiceHint("Heard: Battery saver");
       setBudgetTier("low");
+      setVoiceCommandReply("Switched to Battery Saver mode.");
+      setVoiceCommandStatus("done");
       void speakUtteranceWithTimeout("Switched to Battery Saver mode.");
       return;
     }
     if (cmd.includes("balanced")) {
       setLastVoiceHint("Heard: Balanced");
       setBudgetTier("balanced");
+      setVoiceCommandReply("Switched to Balanced mode.");
+      setVoiceCommandStatus("done");
       void speakUtteranceWithTimeout("Switched to Balanced mode.");
+      return;
+    }
+    if (cmd.includes("offline mode")) {
+      setLastVoiceHint("Heard: Offline mode");
+      setOfflineMode(true);
+      setVoiceCommandReply("Offline vision mode enabled.");
+      setVoiceCommandStatus("done");
+      void speakUtteranceWithTimeout("Offline vision mode enabled.");
+      return;
+    }
+    if (cmd.includes("online mode")) {
+      setLastVoiceHint("Heard: Online mode");
+      setOfflineMode(false);
+      setVoiceCommandReply("Online assistance mode enabled.");
+      setVoiceCommandStatus("done");
+      void speakUtteranceWithTimeout("Online assistance mode enabled.");
+      return;
+    }
+    if (cmd.includes("pause")) {
+      setLastVoiceHint("Heard: Pause");
+      if (!isPausedRef.current) {
+        handleTogglePaused();
+      }
+      setVoiceCommandReply("Camera auto-scanning paused.");
+      setVoiceCommandStatus("done");
+      void speakUtteranceWithTimeout("Camera auto-scanning paused.");
+      return;
+    }
+    if (cmd.includes("resume")) {
+      setLastVoiceHint("Heard: Resume");
+      if (isPausedRef.current) {
+        handleTogglePaused();
+      }
+      setVoiceCommandReply("Camera auto-scanning resumed.");
+      setVoiceCommandStatus("done");
+      void speakUtteranceWithTimeout("Camera auto-scanning resumed.");
       return;
     }
     if (cmd.includes("repeat")) {
       setLastVoiceHint("Heard: Repeat");
       const replayText =
+        voiceCommandReply ||
         lastSpokenTextRef.current ||
         (cameraResult ? formatHumanSpokenGuidance(cameraResult) : "") ||
         "No prior guidance available yet.";
       void speakUtteranceWithTimeout(replayText);
+      return;
+    }
+
+    // Any custom spoken question or instruction runs directly for what the user asked
+    if (cleanedOriginal.length >= 3) {
+      setLastVoiceHint(`Instruction: "${cleanedOriginal}"`);
+      runVoiceInstructionScan(3500, cleanedOriginal);
     }
   };
 
@@ -855,9 +1322,22 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         file
       );
       if (reqTokenRef.current !== reqToken) return;
+
+      const hasRealDetection = hasResultDetection(result);
+
+      if (hasRealDetection) {
+        lastDetectionSignatureRef.current = buildDetectionSignature(result);
+      } else {
+        lastDetectionSignatureRef.current = "";
+      }
+      lastCameraResultRef.current = result;
+
       const cleanGuidance = sanitizeForSpeech(formatHumanSpokenGuidance(result));
       flushSync(() => {
         setCameraResult(result);
+        if (hasRealDetection) {
+          setFlowchartTransitionKey((prev) => prev + 1);
+        }
         setIsSubmitting(false);
       });
       onTelemetryRef.current?.();
@@ -889,6 +1369,9 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     // Stop active webcam session, timers, speech, and camera stream immediately on click
     scanSessionIdRef.current += 1;
     reqTokenRef.current += 1;
+    isScanInFlightRef.current = false;
+    lastDetectionSignatureRef.current = "";
+    lastCameraResultRef.current = null;
     clearScheduledScan();
 
     if (speechSupported) {
@@ -929,68 +1412,16 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     }
   };
 
-  const humanGuidance = cameraResult
-    ? formatHumanSpokenGuidance(cameraResult)
-    : null;
-
-  const detectedObjCount = (cameraResult?.vision_output?.detections || []).filter(
-    (d) => d.verified_local !== false
-  ).length;
-  const detectedOcrCount = cameraResult?.ocr_output?.line_count ?? 0;
-  const hasRemoteVlmFinding = Boolean(
-    cameraResult?.vlm_output &&
-      cameraResult.vlm_output.provider_mode !== "local_evidence_synthesizer" &&
-      cameraResult.vlm_output.provider_mode !== "local_offline_fallback"
-  );
-  const hasOfflineWarningFinding = Boolean(
-    cameraResult?.vlm_output?.provider_mode === "local_offline_fallback" &&
-      (cameraResult.vision_output?.uncertain_count ?? 0) > 0
-  );
-  const riskLevel = cameraResult?.risk.risk_level ?? "low";
-  const showHazardCard = Boolean(
-    cameraResult &&
-      (detectedObjCount > 0 ||
-        detectedOcrCount > 0 ||
-        hasRemoteVlmFinding ||
-        hasOfflineWarningFinding ||
-        riskLevel === "moderate" ||
-        riskLevel === "high" ||
-        riskLevel === "critical")
-  );
-  const isPathClear = Boolean(
-    cameraResult &&
-      detectedObjCount === 0 &&
-      detectedOcrCount === 0 &&
-      !hasRemoteVlmFinding &&
-      !hasOfflineWarningFinding &&
-      riskLevel === "low"
-  );
-
-  const baseline = cameraResult?.baseline_comparison;
-  const responseMs = cameraResult
-    ? cameraResult.actual_total_latency_ms
-    : metrics && metrics.total_tasks_routed > 0
-      ? metrics.avg_actual_latency_ms
-      : null;
-  const fixedBaselineMs = baseline?.fixed_pipeline_latency_ms || 1850;
-  const speedupRatio =
-    responseMs && responseMs > 0
-      ? Math.max(1, Math.round(fixedBaselineMs / responseMs))
-      : null;
-  const costSavedPct =
-    baseline?.cost_savings_pct ??
-    (metrics && metrics.total_tasks_routed > 0
-      ? metrics.avg_estimated_cost_savings_pct
-      : null);
-  const costRatio = baseline
-    ? Math.max(
-        0.03,
-        baseline.adaptive_cost_units / baseline.fixed_pipeline_cost_units
-      )
-    : costSavedPct !== null
-      ? Math.max(0.03, 1 - costSavedPct / 100)
-      : 0.14;
-  const adaptiveHourlyUsd = (14.2 * costRatio).toFixed(2);
+  const cameraSummary = buildGuidanceSavingsSummary(cameraResult, metrics);
+  const voiceSummary = buildGuidanceSavingsSummary(voiceCommandResult, null);
+  const humanGuidance = cameraSummary.guidance;
+  const showHazardCard = cameraSummary.showHazardCard;
+  const isPathClear = cameraSummary.isPathClear;
+  const responseMs = cameraSummary.responseMs;
+  const fixedBaselineMs = cameraSummary.fixedBaselineMs;
+  const speedupRatio = cameraSummary.speedupRatio;
+  const costSavedPct = cameraSummary.costSavedPct;
+  const adaptiveHourlyUsd = cameraSummary.adaptiveHourlyUsd;
 
   const handleToggleSpeak = () => {
     if (!speechSupported) return;
@@ -1001,6 +1432,18 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     }
     if (!humanGuidance) return;
     void speakUtteranceWithTimeout(humanGuidance);
+  };
+
+  const handleToggleSpeakVoice = () => {
+    if (!speechSupported) return;
+    if (isSpeakingRef.current || window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+      updateSpeakingState(false);
+      return;
+    }
+    const textToRead = voiceCommandReply || voiceSummary.guidance;
+    if (!textToRead) return;
+    void speakUtteranceWithTimeout(textToRead);
   };
 
   const overlayMatchesActive =
@@ -1033,6 +1476,10 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     statusBadge = isSubmitting ? "ANALYZING UPLOAD..." : "UPLOAD";
   } else if (isPaused) {
     statusBadge = "PAUSED · PREVIEW LIVE";
+  } else if (voiceCommandsEnabled && voiceCommandStatus === "analyzing") {
+    statusBadge = "ANALYZING VOICE INSTRUCTION...";
+  } else if (voiceCommandsEnabled && streamReady) {
+    statusBadge = "VOICE COMMANDS · LISTENING";
   } else if (loopStatus === "steadying") {
     statusBadge = "STEADYING CAMERA...";
   } else if (loopStatus === "scanning") {
@@ -1040,7 +1487,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
   } else if (loopStatus === "speaking") {
     statusBadge = "SPEAKING NOTICE";
   } else if (loopStatus === "cooldown") {
-    statusBadge = "NEXT SCAN IN 1S...";
+    statusBadge = `NEXT SCAN IN ${cooldownSeconds}S...`;
   } else if (streamReady) {
     statusBadge = "LIVE WEBCAM";
   } else {
@@ -1054,45 +1501,36 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
     >
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <span className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-400">
-            Section 01 · Real-Time Wearable Vision
+          <span className="font-sans text-xs font-medium text-emerald-400">
+            Real-Time Vision
           </span>
           <h2
             id="live-camera-heading"
             className="mt-1 font-sans text-3xl font-bold tracking-tight text-white"
           >
-            Live Camera &amp; System Image Inference
+            Live Camera &amp; Image Assistance
           </h2>
         </div>
-        <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
+        <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-sans text-xs text-slate-300">
           {cameraResult
-            ? `Last Path: ${cameraResult.plan.pathway_name}`
-            : "Live webcam stream active"}
+            ? `Active Mode: ${cameraResult.plan.pathway_name}`
+            : "Live camera active"}
         </span>
       </div>
 
-      <ArchitecturePipelineBar result={cameraResult} isSubmitting={isSubmitting} />
+      <ArchitecturePipelineBar
+        result={cameraResult}
+        isSubmitting={isSubmitting}
+        transitionKey={flowchartTransitionKey}
+      />
 
       <div className="perspective-[1200px] grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Column 1: Camera Feed, Controls, Budget Pills & 3D Vision Cone */}
         <div className="spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
           <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
-            <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
-              1. LIVE OPTICAL FEED
+            <h3 className="font-sans text-sm font-semibold text-white">
+              Camera Feed
             </h3>
-            <span
-              className={`font-mono text-[11px] font-semibold uppercase ${
-                loopStatus === "cooldown"
-                  ? "text-amber-400"
-                  : loopStatus === "steadying"
-                    ? "text-amber-300"
-                    : isPaused
-                      ? "text-amber-300"
-                      : "text-emerald-400"
-              }`}
-            >
-              {inputMode === "webcam" ? statusBadge : "UPLOAD"}
-            </span>
           </div>
 
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -1106,6 +1544,9 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                 type="button"
                 aria-selected={inputMode === "webcam"}
                 onClick={() => {
+                  lastDetectionSignatureRef.current = "";
+                  lastCameraResultRef.current = null;
+                  lastScanConfigKeyRef.current = "";
                   setInputMode("webcam");
                   setIsPaused(false);
                 }}
@@ -1128,7 +1569,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                     : "text-slate-400 hover:text-white"
                 }`}
               >
-                Upload System Image
+                Upload Image
               </button>
             </div>
 
@@ -1160,7 +1601,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                     <p className="font-sans text-sm font-semibold text-white">
                       Camera Feed Unavailable
                     </p>
-                    <p className="mt-2 font-mono text-xs text-rose-400">
+                    <p className="mt-2 font-sans text-xs text-rose-400">
                       {cameraError}
                     </p>
                     <button
@@ -1168,12 +1609,12 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                       onClick={handleUploadSystemImageClick}
                       className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
                     >
-                      Upload System Image
+                      Upload Image
                     </button>
                   </div>
                 ) : (
                   <>
-                    <div className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-[#08090D]/90 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-200 backdrop-blur-md">
+                    <div className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-[#08090D]/90 px-3 py-1 font-sans text-xs font-medium text-slate-200 backdrop-blur-md">
                       <span
                         className={`inline-block h-2 w-2 rounded-full ${
                           isPaused
@@ -1181,7 +1622,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                             : loopStatus === "speaking"
                               ? "animate-pulse bg-amber-400"
                               : loopStatus === "scanning"
-                                ? "animate-ping bg-emerald-400"
+                                ? "bg-emerald-400"
                                 : "bg-emerald-500"
                         }`}
                       />
@@ -1241,7 +1682,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                                   fill="#FFFFFF"
                                   fontSize={fontSize}
                                   fontWeight="600"
-                                  fontFamily="Geist Mono, monospace"
+                                  fontFamily="'IBM Plex Sans', sans-serif"
                                 >
                                   {labelText}
                                 </text>
@@ -1334,7 +1775,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                               fill="#FFFFFF"
                               fontSize={fontSize}
                               fontWeight="600"
-                              fontFamily="Geist Mono, monospace"
+                              fontFamily="'IBM Plex Sans', sans-serif"
                             >
                               {labelText}
                             </text>
@@ -1372,7 +1813,7 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                   onClick={handleUploadSystemImageClick}
                   className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 font-sans text-xs font-semibold text-slate-950"
                 >
-                  Upload System Image
+                  Upload Image
                 </button>
               </div>
             )}
@@ -1409,17 +1850,23 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                 type="button"
                 onClick={() => {
                   if (speechRecognitionSupported) {
-                    setVoiceCommandsEnabled((prev) => !prev);
+                    setVoiceCommandsEnabled((prev) => {
+                      const next = !prev;
+                      if (next) {
+                        setShowVoiceGuide(true);
+                      }
+                      return next;
+                    });
                   }
                 }}
                 disabled={!speechRecognitionSupported}
                 title={
                   speechRecognitionSupported
-                    ? 'Voice intents: "Identify", "What is this", "Read text", "Battery saver", "Balanced", "Repeat"'
+                    ? "Enable hands-free voice commands and open command manual"
                     : "Web SpeechRecognition unavailable in this browser"
                 }
                 aria-pressed={voiceCommandsEnabled}
-                className={`flex-1 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 ${
+                className={`flex-1 rounded-lg border px-2.5 py-1.5 font-sans text-[11px] font-semibold transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 ${
                   voiceCommandsEnabled
                     ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-300"
                     : "border-white/10 bg-[#11131A] text-slate-300 hover:border-white/25 hover:text-white"
@@ -1429,14 +1876,14 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                   ? "Voice Commands: N/A"
                   : voiceCommandsEnabled
                     ? lastVoiceHint || "Voice Commands: ON"
-                    : "Voice Commands"}
+                    : "Voice Commands: OFF"}
               </button>
 
               <button
                 type="button"
                 onClick={() => setOfflineMode((prev) => !prev)}
                 aria-pressed={offlineMode}
-                className={`flex-1 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium transition-all duration-150 active:scale-[0.98] ${
+                className={`flex-1 rounded-lg border px-2.5 py-1.5 font-sans text-[11px] font-semibold transition-all duration-150 active:scale-[0.98] ${
                   offlineMode
                     ? "border-amber-400/60 bg-amber-500/20 text-amber-300"
                     : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400/50"
@@ -1445,10 +1892,61 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                 Connectivity: {offlineMode ? "Offline" : "Online"}
               </button>
             </div>
+
+            <div className="flex items-center justify-between pt-0.5">
+              <span className="font-sans text-xs text-slate-400">
+                {voiceCommandsEnabled
+                  ? "Auto-scan paused while listening — speak your instruction."
+                  : "View spoken voice command phrases"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowVoiceGuide((prev) => !prev)}
+                aria-expanded={showVoiceGuide}
+                className="rounded-md border border-white/15 bg-white/5 px-2.5 py-0.5 font-sans text-xs font-medium text-slate-200 transition hover:border-white/30 hover:bg-white/10"
+              >
+                {showVoiceGuide ? "Hide Guide" : "Command Guide"}
+              </button>
+            </div>
+
+            {showVoiceGuide && (
+              <div className="rounded-xl border border-emerald-400/25 bg-[#10161D] p-3">
+                <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/10 pb-1.5">
+                  <span className="font-sans text-xs font-semibold text-emerald-300">
+                    Voice Command Manual
+                  </span>
+                  <span className="font-sans text-xs text-slate-400">
+                    Speak clearly to trigger audio guidance
+                  </span>
+                </div>
+                <ul className="space-y-1.5">
+                  {VOICE_COMMAND_MANUAL.map((item) => (
+                    <li
+                      key={item.phrase}
+                      className="flex flex-col gap-0.5 rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-1.5"
+                    >
+                      <div className="flex flex-wrap items-baseline gap-1.5">
+                        <span className="font-sans text-xs font-semibold text-white">
+                          {item.phrase}
+                        </span>
+                        {item.aliases && (
+                          <span className="font-sans text-xs text-emerald-300/90">
+                            {item.aliases}
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-sans text-xs leading-relaxed text-slate-300">
+                        {item.description}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
 
           {/* Legend & Overlay Toggle */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-sans text-xs">
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1.5 text-rose-400">
                 <span className="inline-block h-2 w-2 rounded-full bg-rose-500" />
@@ -1456,12 +1954,12 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
               </span>
               <span className="inline-flex items-center gap-1.5 text-amber-400">
                 <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
-                OCR Text
+                Text
               </span>
             </div>
 
             {hasAnyBoxes && (
-              <div className="flex items-center gap-1.5 uppercase text-slate-400">
+              <div className="flex items-center gap-1.5 capitalize text-slate-400">
                 {(["all", "yolo", "ocr", "off"] as OverlayMode[]).map((mode) => (
                   <button
                     key={mode}
@@ -1482,13 +1980,13 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
 
           <SpatialMiniRadar
             result={cameraResult}
-            isScanning={isSubmitting || loopStatus === "scanning"}
+            isScanning={isSubmitting}
           />
 
           {/* Compute Budget Pills */}
           <div className="mt-4">
-            <span className="mb-2 block font-mono text-[11px] font-medium uppercase tracking-wider text-slate-400">
-              Compute Budget
+            <span className="mb-2 block font-sans text-xs font-medium text-slate-400">
+              Power &amp; Speed Mode
             </span>
             <div
               className="grid grid-cols-3 gap-2"
@@ -1510,9 +2008,9 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
                         : "border-white/[0.08] bg-[#08090D] text-slate-300 hover:text-white"
                     }`}
                   >
-                    <div className="font-sans text-xs font-semibold">{mode.label}</div>
+                    <div className="font-sans text-xs font-medium">{mode.label}</div>
                     <div
-                      className={`font-mono text-[10px] ${
+                      className={`font-sans text-xs tabular-nums ${
                         active ? "text-slate-900" : "text-slate-400"
                       }`}
                     >
@@ -1528,23 +2026,23 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
           <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#08090D] p-3">
             <label
               htmlFor="live-camera-query"
-              className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400"
+              className="mb-1.5 block font-sans text-xs font-medium text-slate-400"
             >
-              Assistive Instruction Focus
+              What to Look For
             </label>
             <input
               id="live-camera-query"
               type="text"
               value={customQuery}
               onChange={(e) => setCustomQuery(e.target.value)}
-              className="w-full rounded-lg border border-white/10 bg-[#11131A] px-2.5 py-2 font-sans text-xs text-white focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-lg border border-white/10 bg-[#11131A] px-2.5 py-2 font-sans text-xs leading-relaxed text-white focus:border-emerald-500 focus:outline-none"
             />
           </div>
 
           {imageError && (
             <p
               role="alert"
-              className="mt-3 break-words rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 font-mono text-xs text-rose-300"
+              className="mt-3 break-words rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 font-sans text-xs text-rose-300"
             >
               {imageError}
             </p>
@@ -1552,9 +2050,9 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
           {backendError && (
             <p
               role="alert"
-              className="mt-3 break-words rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 font-mono text-xs text-rose-300"
+              className="mt-3 break-words rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 font-sans text-xs text-rose-300"
             >
-              Backend error: {backendError}
+              Connection issue: {backendError}
             </p>
           )}
         </div>
@@ -1562,139 +2060,292 @@ export const LiveCameraSection: React.FC<LiveCameraSectionProps> = ({
         {/* Column 2: Adaptive Decision Flow */}
         <div className="spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
           <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
-            <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
-              2. Adaptive Decision Flow
+            <h3 className="font-sans text-sm font-semibold text-white">
+              Smart Decision Flow
             </h3>
-            <span className="font-mono text-[11px] text-amber-400">Graph</span>
+            <span className="font-sans text-xs font-medium text-amber-400">Live</span>
           </div>
-          <RoutingLedgerPanel result={cameraResult} isSubmitting={isSubmitting} />
+          <RoutingLedgerPanel
+            result={
+              voiceCommandsEnabled && voiceCommandResult
+                ? voiceCommandResult
+                : cameraResult
+            }
+            isSubmitting={
+              voiceCommandsEnabled
+                ? voiceCommandStatus === "analyzing"
+                : isSubmitting
+            }
+          />
         </div>
 
-        {/* Column 3: Spoken Guidance & Savings */}
-        <div className="spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-4 lg:col-span-4">
-          <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
-            <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
-              3. Spoken Guidance &amp; Savings
-            </h3>
-            <span className="font-mono text-[11px] text-emerald-400">Wearable</span>
-          </div>
-
-          <div className="flex min-h-0 flex-1 flex-col justify-between gap-3">
-            {/* Spoken Audio Guidance Card */}
-            <div
-              className={`min-w-0 break-words rounded-xl border p-4 ${
-                cameraResult === null
-                  ? "border-white/[0.08] bg-[#08090D]"
-                  : showHazardCard
-                    ? "border-rose-500/35 bg-rose-500/10"
-                    : "border-emerald-500/35 bg-emerald-500/10"
-              }`}
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                {cameraResult === null ? (
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Camera Standby
-                  </span>
-                ) : isPathClear ? (
-                  <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
-                    PATH CLEAR
-                  </span>
-                ) : (
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-rose-400">
-                    HAZARD / SAFETY NOTICE
-                  </span>
-                )}
-
-                <div className="flex items-center gap-2.5">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[11px] text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={autoSpeak}
-                      onChange={(e) => handleChangeAutoSpeak(e.target.checked)}
-                      disabled={!speechSupported}
-                      className="h-3.5 w-3.5 accent-emerald-500"
-                    />
-                    Auto-Speak
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={handleToggleSpeak}
-                    disabled={!speechSupported || !humanGuidance}
-                    aria-label={
-                      isSpeaking ? "Stop audio guidance" : "Listen to audio guidance"
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500 px-3 py-1.5 font-sans text-xs font-semibold text-slate-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {isSpeaking ? "Stop Audio" : "Listen / Read Aloud"}
-                  </button>
-                </div>
-              </div>
-
-              <p
-                className={`break-words font-sans text-base font-medium leading-snug ${
-                  cameraResult === null
-                    ? "text-slate-300"
-                    : "text-white"
-                } ${isSubmitting ? "animate-pulse-line" : ""}`}
+        {/* Column 3: Separate Spoken Guidance & Savings Boxes (Camera Detection vs Voice Commands) */}
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-4">
+          {/* Box 1: Camera Detection — Spoken Guidance & Savings (Active when Voice Commands is OFF) */}
+          <div
+            className={`spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-[#11131A] p-4 transition-opacity duration-150 ${
+              voiceCommandsEnabled
+                ? "border-white/[0.06] opacity-70"
+                : "border-emerald-500/30"
+            }`}
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+              <h3 className="font-sans text-sm font-semibold text-white">
+                Camera — Spoken Guidance &amp; Savings
+              </h3>
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-sans text-xs font-medium ${
+                  voiceCommandsEnabled
+                    ? "bg-white/5 text-slate-400"
+                    : "bg-emerald-500/15 text-emerald-400"
+                }`}
               >
-                {cameraResult === null
-                  ? "Initializing camera scan — guidance will appear once an object or hazard is detected"
-                  : `“${humanGuidance || "Path clear directly ahead."}”`}
-              </p>
+                {voiceCommandsEnabled ? "Standby (Voice ON)" : "Active"}
+              </span>
             </div>
 
-            {/* Compact Metric Cards + Footer (guaranteed zero bottom clipping) */}
-            <div className="space-y-3">
-              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-3.5">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+            <div className="flex min-h-0 flex-col gap-3">
+              {/* Camera Spoken Audio Guidance Card */}
+              <div
+                className={`min-w-0 break-words rounded-xl border p-3.5 ${
+                  cameraResult === null
+                    ? "border-white/[0.08] bg-[#08090D]"
+                    : showHazardCard
+                      ? "border-rose-500/35 bg-rose-500/10"
+                      : "border-emerald-500/35 bg-emerald-500/10"
+                }`}
+              >
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  {cameraResult === null ? (
+                    <span className="font-sans text-xs font-semibold text-slate-400">
+                      Camera Standby
+                    </span>
+                  ) : isPathClear ? (
+                    <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-sans text-xs font-medium text-emerald-300">
+                      Path Clear
+                    </span>
+                  ) : (
+                    <span className="font-sans text-xs font-semibold text-rose-400">
+                      Hazard &amp; Safety Notice
+                    </span>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 font-sans text-xs font-medium text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={autoSpeak}
+                        onChange={(e) => handleChangeAutoSpeak(e.target.checked)}
+                        disabled={!speechSupported}
+                        className="h-3.5 w-3.5 accent-emerald-500"
+                      />
+                      Auto-Speak
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={handleToggleSpeak}
+                      disabled={!speechSupported || !humanGuidance}
+                      aria-label={
+                        isSpeaking ? "Stop audio guidance" : "Listen to camera audio guidance"
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500 px-2.5 py-1 font-sans text-xs font-medium text-slate-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {isSpeaking ? "Stop Audio" : "Listen / Read Aloud"}
+                    </button>
+                  </div>
+                </div>
+
+                <p
+                  className={`break-words font-sans text-sm font-medium leading-relaxed ${
+                    cameraResult === null ? "text-slate-300" : "text-white"
+                  } ${isSubmitting ? "animate-pulse-line" : ""}`}
+                >
+                  {cameraResult === null
+                    ? "Initializing camera scan — guidance will appear once an object or hazard is detected"
+                    : `“${humanGuidance || "Path clear directly ahead."}”`}
+                </p>
+              </div>
+
+              <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-3">
+                  <div className="font-sans text-xs font-medium text-slate-400">
                     Response Speed
                   </div>
-                  <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-white">
+                  <div className="mt-1 font-sans text-xl font-semibold tabular-nums text-white">
                     {responseMs !== null ? `${Math.round(responseMs)} ms` : "—"}
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-400">
+                  <p className="mt-0.5 font-sans text-xs text-slate-400">
                     {speedupRatio !== null ? (
                       <>
                         vs. {Math.round(fixedBaselineMs).toLocaleString()} ms Cloud{" "}
-                        <span className="font-semibold text-emerald-400">
+                        <span className="font-medium text-emerald-400">
                           ({speedupRatio}x faster)
                         </span>
                       </>
                     ) : (
-                      "vs. 1,850 ms Always-Cloud baseline"
+                      "vs. 1,850 ms standard cloud"
                     )}
                   </p>
                 </div>
 
-                <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-3.5">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                    Battery / Cost Saved
+                <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-3">
+                  <div className="font-sans text-xs font-medium text-slate-400">
+                    Battery Saved
                   </div>
-                  <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-white">
+                  <div className="mt-1 font-sans text-xl font-semibold tabular-nums text-white">
                     {costSavedPct !== null ? `${costSavedPct}%` : "—"}
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-400">
+                  <p className="mt-0.5 font-sans text-xs text-slate-400">
                     {costSavedPct !== null ? (
-                      <span className="font-semibold text-emerald-400">
-                        Saved vs. Always-Cloud
+                      <span className="font-medium text-emerald-400">
+                        Saved vs. Standard Cloud
                       </span>
                     ) : (
-                      "Compute avoided per frame"
+                      "Energy saved per frame"
                     )}
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5 font-mono text-[11px] text-slate-400">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-2 font-sans text-xs text-slate-400">
                 <span>
-                  Always-Cloud: <strong className="text-white">$14.20/hr</strong>
+                  Standard Cloud: <strong className="font-semibold text-white">$14.20/hr</strong>
                 </span>
                 <span>
-                  A11yRoute: <strong className="text-emerald-400">${adaptiveHourlyUsd}/hr</strong>
+                  A11yRoute: <strong className="font-semibold text-emerald-400">${adaptiveHourlyUsd}/hr</strong>
                 </span>
-                <span>ONNX Edge · 42.8 MB</span>
+                <span>Camera Mode</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Box 2: Voice Commands — Spoken Guidance & Savings (Active when Voice Commands is ON) */}
+          <div
+            className={`spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-[#11131A] p-4 transition-opacity duration-150 ${
+              voiceCommandsEnabled
+                ? "border-emerald-400/45"
+                : "border-white/[0.06] opacity-70"
+            }`}
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
+              <h3 className="font-sans text-sm font-semibold text-white">
+                Voice Commands — Spoken Guidance &amp; Savings
+              </h3>
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-sans text-xs font-medium ${
+                  voiceCommandsEnabled
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "bg-white/5 text-slate-400"
+                }`}
+              >
+                {voiceCommandsEnabled ? "Voice ON" : "Voice OFF"}
+              </span>
+            </div>
+
+            <div className="flex min-h-0 flex-col gap-3">
+              {/* Voice Command Spoken Guidance Card */}
+              <div
+                className={`min-w-0 break-words rounded-xl border p-3.5 ${
+                  !voiceCommandsEnabled
+                    ? "border-white/[0.08] bg-[#08090D]"
+                    : voiceCommandStatus === "analyzing"
+                      ? "border-amber-400/35 bg-amber-500/10"
+                      : voiceCommandResult && voiceSummary.showHazardCard
+                        ? "border-rose-500/35 bg-rose-500/10"
+                        : voiceCommandReply
+                          ? "border-emerald-500/35 bg-emerald-500/10"
+                          : "border-white/[0.08] bg-[#08090D]"
+                }`}
+              >
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-sans text-xs font-semibold text-emerald-300">
+                    {!voiceCommandsEnabled
+                      ? "Voice Standby (OFF)"
+                      : voiceCommandStatus === "analyzing"
+                        ? "Analyzing Instruction..."
+                        : lastVoiceHint || "Listening for Command"}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleSpeakVoice}
+                    disabled={!speechSupported || !voiceCommandReply}
+                    aria-label="Listen to voice command guidance"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500 px-2.5 py-1 font-sans text-xs font-medium text-slate-950 transition-all duration-150 hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {isSpeaking ? "Stop Audio" : "Listen / Read Aloud"}
+                  </button>
+                </div>
+
+                <p className="break-words font-sans text-sm font-medium leading-relaxed text-white">
+                  {voiceCommandStatus === "analyzing"
+                    ? "Processing your spoken instruction on the current camera frame..."
+                    : voiceCommandReply
+                      ? `“${voiceCommandReply}”`
+                      : voiceCommandsEnabled
+                        ? "Microphone active — speak any instruction from the guide to view spoken guidance and savings here."
+                        : "Turn Voice Commands ON to speak custom instructions into this dedicated guidance panel."}
+                </p>
+              </div>
+
+              <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-3">
+                  <div className="font-sans text-xs font-medium text-slate-400">
+                    Response Speed
+                  </div>
+                  <div className="mt-1 font-sans text-xl font-semibold tabular-nums text-white">
+                    {voiceSummary.responseMs !== null
+                      ? `${Math.round(voiceSummary.responseMs)} ms`
+                      : "—"}
+                  </div>
+                  <p className="mt-0.5 font-sans text-xs text-slate-400">
+                    {voiceSummary.speedupRatio !== null ? (
+                      <>
+                        vs. {Math.round(voiceSummary.fixedBaselineMs).toLocaleString()} ms Cloud{" "}
+                        <span className="font-medium text-emerald-400">
+                          ({voiceSummary.speedupRatio}x faster)
+                        </span>
+                      </>
+                    ) : (
+                      "Voice instruction latency"
+                    )}
+                  </p>
+                </div>
+
+                <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-3">
+                  <div className="font-sans text-xs font-medium text-slate-400">
+                    Battery Saved
+                  </div>
+                  <div className="mt-1 font-sans text-xl font-semibold tabular-nums text-white">
+                    {voiceSummary.costSavedPct !== null
+                      ? `${voiceSummary.costSavedPct}%`
+                      : "—"}
+                  </div>
+                  <p className="mt-0.5 font-sans text-xs text-slate-400">
+                    {voiceSummary.costSavedPct !== null ? (
+                      <span className="font-medium text-emerald-400">
+                        Saved vs. Standard Cloud
+                      </span>
+                    ) : (
+                      "Voice instruction savings"
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-2 font-sans text-xs text-slate-400">
+                <span>
+                  Standard Cloud: <strong className="font-semibold text-white">$14.20/hr</strong>
+                </span>
+                <span>
+                  A11yRoute:{" "}
+                  <strong className="font-semibold text-emerald-400">
+                    ${voiceCommandResult ? voiceSummary.adaptiveHourlyUsd : "—"}
+                    {voiceCommandResult ? "/hr" : ""}
+                  </strong>
+                </span>
+                <span>Voice Mode</span>
               </div>
             </div>
           </div>

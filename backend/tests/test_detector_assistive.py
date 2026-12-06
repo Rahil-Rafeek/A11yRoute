@@ -68,3 +68,65 @@ def test_detector_uses_agnostic_nms_and_clean_offline_fallback() -> None:
     assert output.object_count == 0
     assert output.image_width == 640
     assert output.image_height == 480
+
+
+def test_offline_obstacle_calibration_verifies_real_obstacles_and_filters_noise() -> None:
+    from app.schemas.task import DetectedObject, VisionOutput
+    from app.services.router import (
+        _build_offline_failover_message,
+        _calibrate_offline_vision_output,
+    )
+
+    raw_vision = VisionOutput(
+        detections=[
+            DetectedObject(
+                label="book",
+                confidence=0.29,
+                bbox=[10.0, 10.0, 60.0, 60.0],
+                verified_local=False,
+                uncertain=True,
+                needs_vlm_escalation=True,
+            ),
+            DetectedObject(
+                label="chair",
+                confidence=0.58,
+                bbox=[30.0, 140.0, 210.0, 440.0],
+                verified_local=False,
+                uncertain=True,
+                needs_vlm_escalation=True,
+            ),
+            DetectedObject(
+                label="person",
+                confidence=0.74,
+                bbox=[180.0, 60.0, 460.0, 470.0],
+                verified_local=False,
+                uncertain=True,
+                needs_vlm_escalation=True,
+            ),
+        ],
+        object_count=3,
+        verified_count=0,
+        uncertain_count=3,
+        needs_vlm_escalation=True,
+        inference_ms=28.0,
+        image_width=640,
+        image_height=480,
+    )
+
+    calibrated = _calibrate_offline_vision_output(raw_vision)
+    assert calibrated is not None
+    labels = [d.label for d in calibrated.detections]
+    assert "book" not in labels
+    assert "person" in labels
+    assert "chair" in labels
+    assert calibrated.verified_count == 2
+    assert calibrated.uncertain_count == 0
+    assert all(d.verified_local for d in calibrated.detections)
+
+    spoken = _build_offline_failover_message(calibrated, None)
+    assert spoken.startswith("Offline vision:")
+    assert "person" in spoken.lower()
+    assert "chair" in spoken.lower()
+    assert "ahead" in spoken.lower()
+    assert "left" in spoken.lower()
+

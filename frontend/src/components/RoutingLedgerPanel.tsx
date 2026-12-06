@@ -21,26 +21,40 @@ interface DecisionNodeSpec {
 const DECISION_NODES: DecisionNodeSpec[] = [
   {
     id: "yolov8n_detector",
-    stepTitle: "Node 1: YOLOWorld Vision",
-    modelSubtitle: "Spatial object & obstacle scan",
+    stepTitle: "Obstacle & Object Vision",
+    modelSubtitle: "Detects vehicles, people, and nearby hazards",
     baselineMsLabel: "~45 ms",
     defaultTone: "emerald",
   },
   {
     id: "paddleocr_reader",
-    stepTitle: "Node 2: PP-OCRv4 Reader",
-    modelSubtitle: "Signage & dosage extraction",
+    stepTitle: "Text & Label Reader",
+    modelSubtitle: "Reads signs, doors, and medicine labels",
     baselineMsLabel: "~40 ms",
     defaultTone: "amber",
   },
   {
     id: "vlm_contextual_reasoner",
-    stepTitle: "Node 3: Cloud VLM + Verifier",
-    modelSubtitle: "Deep contextual safety reasoning",
+    stepTitle: "Deep Scene Assistant",
+    modelSubtitle: "Detailed safety check for complex scenes",
     baselineMsLabel: "~1,800 ms",
     defaultTone: "coral",
   },
 ];
+
+function formatProviderName(mode?: string): string {
+  if (!mode) return "Deep assistant";
+  if (mode === "gemini_api" || mode === "openrouter_api") {
+    return "Cloud scene assistant";
+  }
+  if (mode === "local_evidence_synthesizer") {
+    return "On-device summary";
+  }
+  if (mode === "local_offline_fallback") {
+    return "Offline backup";
+  }
+  return mode.replace(/_/g, " ");
+}
 
 function buildPlainEnglishDecision(result: TaskExecutionResponse): string {
   const latency = Math.round(result.actual_total_latency_ms);
@@ -61,23 +75,23 @@ function buildPlainEnglishDecision(result: TaskExecutionResponse): string {
     result.vlm_output?.provider_mode === "local_offline_fallback";
 
   if (isOfflineFailover) {
-    return `Offline failover mode active: Cloud VLM skipped cleanly (Node 3: OFFLINE FALLBACK), resolving locally via YOLOWorld + PP-OCRv4 in ${latency} ms.`;
+    return `Offline mode active: answered directly on the device in ${latency} ms without internet.`;
   }
 
   if (result.plan.escalation_blocked_by_budget) {
-    return `Local perception flagged uncertainty, and Battery Saver capped execution at ${latency} ms instead of calling Cloud VLM. An explicit safety caution was surfaced.`;
+    return `Kept execution under the Battery Saver ${latency} ms limit and added a clear safety caution.`;
   }
 
   if (result.plan.escalated_at_runtime) {
-    return `Local perception detected low confidence on this frame, so A11yRoute automatically escalated to Cloud VLM (${latency} ms) and verified safety guidance.`;
+    return `Local scan was uncertain, so A11yRoute automatically ran a deeper safety check (${latency} ms).`;
   }
 
   if (vlmRan && yoloRan) {
-    return `High complexity triggered YOLOWorld Vision + Cloud VLM in ${latency} ms while pruning unnecessary OCR.`;
+    return `Complex scene triggered both obstacle vision and deep safety verification in ${latency} ms.`;
   }
 
   if (yoloRan && ocrRan && !vlmRan) {
-    return `YOLOWorld Vision and PP-OCRv4 Reader resolved the scene locally in ${latency} ms. Cloud VLM was skipped, saving ${costSaved}% compute cost.`;
+    return `Obstacle vision and text reading solved the scene locally in ${latency} ms, saving ${costSaved}% battery.`;
   }
 
   if (yoloRan && !vlmRan) {
@@ -87,17 +101,17 @@ function buildPlainEnglishDecision(result: TaskExecutionResponse): string {
       .map((d) => d.label)
       .join(" & ");
     const targetPhrase = topLabels
-      ? `${topLabels} (${detections.length} detection${detections.length === 1 ? "" : "s"})`
-      : "objects ahead";
-    return `Local YOLOWorld resolved ${targetPhrase} in ${latency} ms. Skipped PP-OCRv4 and Cloud VLM to protect safety and save ${costSaved}% battery.`;
+      ? `${topLabels} (${detections.length} found)`
+      : "surroundings ahead";
+    return `Checked ${targetPhrase} locally in ${latency} ms, skipping heavier steps to save ${costSaved}% battery.`;
   }
 
   if (ocrRan && !vlmRan) {
     const lineCount = result.ocr_output?.line_count ?? 0;
-    return `PP-OCRv4 extracted ${lineCount} line${lineCount === 1 ? "" : "s"} locally in ${latency} ms. Skipped YOLOWorld and Cloud VLM, saving ${costSaved}% battery.`;
+    return `Read ${lineCount} line${lineCount === 1 ? "" : "s"} of text locally in ${latency} ms, saving ${costSaved}% battery.`;
   }
 
-  return `Completed adaptive routing in ${latency} ms, saving ${costSaved}% battery compared to always calling Cloud VLM.`;
+  return `Completed smart routing in ${latency} ms, saving ${costSaved}% battery compared to always using the cloud.`;
 }
 
 export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
@@ -122,12 +136,12 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
     <div className="flex min-h-0 flex-1 flex-col justify-between gap-4">
       <div className="min-w-0">
         <div className="mb-3 flex items-center justify-between">
-          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-400">
-            Execution Nodes
+          <span className="font-sans text-xs font-semibold text-slate-300">
+            Active Assistants
           </span>
           {isSubmitting && (
-            <span className="animate-pulse font-mono text-[11px] text-emerald-400">
-              Routing...
+            <span className="animate-pulse font-sans text-xs font-medium text-emerald-400">
+              Checking...
             </span>
           )}
         </div>
@@ -154,33 +168,33 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
             let cardClasses =
               "border-white/[0.08] bg-[#08090D] text-white";
             let pillClasses = "bg-white/5 text-slate-400";
-            let pillText = `STANDBY · ${spec.baselineMsLabel}`;
+            let pillText = `Standby · ${spec.baselineMsLabel}`;
 
             if (isSkipped) {
               cardClasses = "border-white/[0.05] bg-[#08090D]/60 opacity-55";
               pillClasses = "bg-white/5 text-slate-400";
-              pillText = "SKIPPED";
+              pillText = "Skipped";
             } else if (isOfflineNode) {
               cardClasses = "border-amber-500/40 bg-amber-500/10";
-              pillClasses = "bg-amber-500 text-slate-950 font-semibold";
-              pillText = "OFFLINE FALLBACK";
+              pillClasses = "bg-amber-500 text-slate-950 font-medium";
+              pillText = "Offline fallback";
             } else if (isBlocked) {
               cardClasses = "border-rose-500/40 bg-rose-500/10";
               pillClasses = "bg-rose-500/20 text-rose-300";
-              pillText = "BUDGET CAPPED";
+              pillText = "Budget capped";
             } else if (isEscalated || isActiveVlm) {
               cardClasses = "border-rose-500/40 bg-rose-500/10";
-              pillClasses = "bg-rose-500 text-white font-semibold";
-              pillText = `ESCALATED · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
+              pillClasses = "bg-rose-500 text-white font-medium";
+              pillText = `Escalated · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
             } else if (hasResult) {
               if (spec.defaultTone === "amber") {
                 cardClasses = "border-amber-500/40 bg-amber-500/10";
-                pillClasses = "bg-amber-500 text-slate-950 font-semibold";
-                pillText = `ACTIVE · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
+                pillClasses = "bg-amber-500 text-slate-950 font-medium";
+                pillText = `Active · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
               } else {
                 cardClasses = "border-emerald-500/40 bg-emerald-500/10";
-                pillClasses = "bg-emerald-500 text-slate-950 font-semibold";
-                pillText = `ACTIVE · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
+                pillClasses = "bg-emerald-500 text-slate-950 font-medium";
+                pillText = `Active · ${stage ? `${stage.measured_ms.toFixed(0)} ms` : spec.baselineMsLabel}`;
               }
             }
 
@@ -197,14 +211,14 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
               } else if (spec.id === "vlm_contextual_reasoner") {
                 if (isOfflineNode) {
                   detailLine =
-                    "Node 3: OFFLINE FALLBACK — Cloud VLM skipped; local YOLOWorld + PP-OCRv4 active";
+                    "Offline backup active — answered locally without cloud connection";
                 } else if (isBlocked) {
                   detailLine = "Paused to honor Battery Saver latency limit";
                 } else if (result?.vlm_output) {
                   const verifierNote = verifierStage
-                    ? " · Safety Verifier passed"
+                    ? " · Safety Check passed"
                     : "";
-                  detailLine = `${result.vlm_output.provider_mode}${verifierNote}`;
+                  detailLine = `${formatProviderName(result.vlm_output.provider_mode)}${verifierNote}`;
                 }
               }
             }
@@ -219,12 +233,14 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
                     {spec.stepTitle}
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${pillClasses}`}
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 font-sans text-xs font-medium tabular-nums ${pillClasses}`}
                   >
                     {pillText}
                   </span>
                 </div>
-                <p className="mt-1 break-words text-xs text-slate-400">{detailLine}</p>
+                <p className="mt-1 break-words font-sans text-xs leading-relaxed text-slate-300">
+                  {detailLine}
+                </p>
               </div>
             );
           })}
@@ -239,31 +255,31 @@ export const RoutingLedgerPanel: React.FC<RoutingLedgerPanelProps> = ({
           }`}
         >
           <div
-            className={`mb-1 font-mono text-[11px] font-semibold uppercase tracking-wider ${
+            className={`mb-1 font-sans text-xs font-semibold ${
               isEscalatedOrBlocked ? "text-rose-400" : "text-emerald-400"
             }`}
           >
             Why A11yRoute Chose This Path
           </div>
           <p className="break-words font-sans text-sm leading-relaxed text-white">
-            {isSubmitting
-              ? "Profiling complexity and evaluating confidence gates..."
-              : result
-                ? buildPlainEnglishDecision(result)
+            {result
+              ? buildPlainEnglishDecision(result)
+              : isSubmitting
+                ? "Checking scene and selecting the fastest safe route..."
                 : "Click a test scenario or run the router to inspect live node selection."}
           </p>
         </div>
       </div>
 
       {/* Compact Pathway Verification Summary Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3 font-mono text-[11px] text-slate-400">
-        <span className="truncate">
-          {result ? `Path: ${result.plan.pathway_id}` : "Path: awaiting execution"}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3 font-sans text-xs text-slate-400">
+        <span className="truncate font-medium text-slate-300">
+          {result ? result.plan.pathway_name : "Ready to route"}
         </span>
-        <span className="shrink-0 text-emerald-400">
+        <span className="shrink-0 font-medium tabular-nums text-emerald-400">
           {result
-            ? `${result.plan.nodes.length} nodes · ${result.actual_total_latency_ms.toFixed(0)} ms`
-            : "5-Model Registry"}
+            ? `${result.plan.nodes.length} steps · ${result.actual_total_latency_ms.toFixed(0)} ms`
+            : "Adaptive Mode"}
         </span>
       </div>
     </div>

@@ -108,7 +108,7 @@ export const SpatialMiniRadar: React.FC<SpatialMiniRadarProps> = ({
       center: "rgba(16,185,129,0.2)",
       textClass: "text-emerald-400",
       pillClass: "border-emerald-500/30 bg-emerald-500/15 text-emerald-300",
-      modeLabel: "FAST LOCAL",
+      modeLabel: "Fast local",
     },
     amber: {
       hex: "#F59E0B",
@@ -120,7 +120,7 @@ export const SpatialMiniRadar: React.FC<SpatialMiniRadarProps> = ({
       center: "rgba(245,158,11,0.2)",
       textClass: "text-amber-400",
       pillClass: "border-amber-500/30 bg-amber-500/15 text-amber-300",
-      modeLabel: "OCR / MODERATE",
+      modeLabel: "Text scan",
     },
     coral: {
       hex: "#F43F5E",
@@ -132,7 +132,7 @@ export const SpatialMiniRadar: React.FC<SpatialMiniRadarProps> = ({
       center: "rgba(244,63,94,0.24)",
       textClass: "text-rose-400",
       pillClass: "border-rose-500/35 bg-rose-500/15 text-rose-300",
-      modeLabel: vlmUsedOrBlocked ? "VLM ESCALATION" : "HAZARD ALERT",
+      modeLabel: vlmUsedOrBlocked ? "Deep check" : "Hazard alert",
     },
   }[coneTone];
 
@@ -165,7 +165,7 @@ export const SpatialMiniRadar: React.FC<SpatialMiniRadarProps> = ({
           <polygon
             points="110,94 42,18 178,18"
             fill={`url(#${tonePalette.gradId})`}
-            className={isScanning || coneTone === "coral" ? "animate-pulse" : ""}
+            className={isScanning && !result ? "animate-pulse" : ""}
           />
           <line x1="110" y1="94" x2="42" y2="18" stroke={tonePalette.edge} strokeWidth="1.2" />
           <line x1="110" y1="94" x2="178" y2="18" stroke={tonePalette.edge} strokeWidth="1.2" />
@@ -190,7 +190,6 @@ export const SpatialMiniRadar: React.FC<SpatialMiniRadarProps> = ({
                 cy={b.cy}
                 r={i === 0 ? 7 : 5}
                 fill={b.isHazard ? "rgba(244,63,94,0.32)" : "rgba(16,185,129,0.28)"}
-                className={i === 0 ? "animate-ping" : ""}
               />
               <circle
                 cx={b.cx}
@@ -206,48 +205,48 @@ export const SpatialMiniRadar: React.FC<SpatialMiniRadarProps> = ({
         </svg>
 
         <span
-          className={`pointer-events-none absolute left-2 top-1 font-mono text-[9px] font-semibold uppercase tracking-wider ${tonePalette.textClass}`}
+          className={`pointer-events-none absolute left-2 top-1 font-sans text-[11px] font-medium ${tonePalette.textClass}`}
         >
-          3D VISION CONE
+          View cone
         </span>
       </div>
 
       {/* Distance & Bearing Readout */}
       <div className="min-w-0 flex-1 break-words">
         <div className="flex flex-wrap items-center justify-between gap-1">
-          <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+          <span className="font-sans text-xs font-medium text-slate-400">
             Spatial Bearing
           </span>
           <span
-            className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${tonePalette.pillClass}`}
+            className={`rounded-full border px-2.5 py-0.5 font-sans text-[11px] font-medium ${tonePalette.pillClass}`}
           >
             {tonePalette.modeLabel}
           </span>
         </div>
-        {isScanning ? (
-          <div className={`mt-1 animate-pulse font-mono text-xs ${tonePalette.textClass}`}>
+        {!result && isScanning ? (
+          <div className={`mt-1 animate-pulse font-sans text-xs ${tonePalette.textClass}`}>
             Mapping depth...
           </div>
         ) : primaryBlip ? (
           <>
-            <div className="mt-1 truncate font-sans text-xs font-bold uppercase text-white">
-              {primaryBlip.label} · {primaryBlip.sector}
+            <div className="mt-1 truncate font-sans text-sm font-semibold capitalize text-white">
+              {primaryBlip.label} · {primaryBlip.sector.toLowerCase()}
             </div>
-            <div className={`mt-0.5 font-mono text-xs ${tonePalette.textClass}`}>
+            <div className={`mt-0.5 font-sans text-xs font-medium tabular-nums ${tonePalette.textClass}`}>
               ~{primaryBlip.distanceM} · {Math.round(primaryBlip.confidence * 100)}%
             </div>
           </>
         ) : hasOcr ? (
           <>
             <div className="mt-1 font-sans text-xs font-semibold text-amber-300">
-              Text Plane Locked
+              Reading Text
             </div>
-            <div className="mt-0.5 font-mono text-[11px] text-slate-400">
-              Close-range OCR zone
+            <div className="mt-0.5 font-sans text-xs text-slate-400">
+              Close-up label view
             </div>
           </>
         ) : (
-          <div className="mt-1 font-mono text-[11px] text-slate-400">
+          <div className="mt-1 font-sans text-xs text-slate-400">
             Clear forward cone
           </div>
         )}

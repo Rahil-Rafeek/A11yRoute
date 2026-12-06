@@ -4,6 +4,31 @@ import type { TaskExecutionResponse } from "../types/a11yroute";
 interface ArchitecturePipelineBarProps {
   result: TaskExecutionResponse | null;
   isSubmitting: boolean;
+  transitionKey?: number;
+}
+
+export function hasResultDetection(result: TaskExecutionResponse | null): boolean {
+  if (!result) return false;
+  const verifiedObjects = (result.vision_output?.detections || []).filter(
+    (d) => d.verified_local !== false
+  ).length;
+  const uncertainObjects = result.vision_output?.uncertain_count ?? 0;
+  const detectedLines = result.ocr_output?.line_count ?? 0;
+  const providerMode = result.vlm_output?.provider_mode;
+  const hasRemoteVlm = Boolean(
+    providerMode &&
+      providerMode !== "local_evidence_synthesizer" &&
+      providerMode !== "local_offline_fallback"
+  );
+  const hasOfflineFinding =
+    providerMode === "local_offline_fallback" &&
+    (verifiedObjects > 0 || detectedLines > 0 || uncertainObjects > 0);
+  return (
+    verifiedObjects > 0 ||
+    detectedLines > 0 ||
+    hasRemoteVlm ||
+    hasOfflineFinding
+  );
 }
 
 type StageId =
@@ -13,6 +38,20 @@ type StageId =
   | "execution"
   | "confidence"
   | "termination";
+
+function formatHumanLabel(raw: string): string {
+  return raw
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+const STAGE_FRIENDLY_NAMES: Record<string, string> = {
+  fast_heuristic_triage: "Quick Check",
+  yolov8n_detector: "Obstacle Vision",
+  paddleocr_reader: "Text Reader",
+  vlm_contextual_reasoner: "Deep Assistant",
+  safety_policy_verifier: "Safety Check",
+};
 
 interface StageDetailView {
   id: StageId;
@@ -29,36 +68,58 @@ interface StageDetailView {
 export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = ({
   result,
   isSubmitting,
+  transitionKey,
 }) => {
   const [selectedStageId, setSelectedStageId] = useState<StageId | null>(null);
   const [litCount, setLitCount] = useState<number>(result ? 6 : 0);
+  const [isTransitionPlaying, setIsTransitionPlaying] = useState<boolean>(false);
   const lastAnimatedIdRef = useRef<string | null>(null);
+  const lastAnimatedKeyRef = useRef<number>(0);
 
-  // Animate step 1 -> step 6 cleanly ONCE per newly completed result.task_id (~1.0s),
-  // then lock nodes in their steady final state without looping or sparkling.
+  // Play the 3D step 1 -> step 6 transition ONLY when an object/text/VLM detection
+  // occurs (or transitionKey increments on a new non-stationary detection).
+  // Empty scans or stationary scenes remain calm without replaying 1 -> 6.
   useEffect(() => {
     const taskId = result?.task_id ?? null;
     if (!taskId) {
-      if (isSubmitting) {
-        setLitCount(1);
-      } else {
-        setLitCount(0);
+      setIsTransitionPlaying(false);
+      setLitCount(0);
+      return;
+    }
+
+    if (transitionKey !== undefined) {
+      if (transitionKey <= 0 || transitionKey === lastAnimatedKeyRef.current) {
+        setIsTransitionPlaying(false);
+        setLitCount(6);
+        return;
       }
-      return;
+      lastAnimatedKeyRef.current = transitionKey;
+    } else {
+      if (lastAnimatedIdRef.current === taskId) {
+        setIsTransitionPlaying(false);
+        setLitCount(6);
+        return;
+      }
+      lastAnimatedIdRef.current = taskId;
+      if (!hasResultDetection(result)) {
+        setIsTransitionPlaying(false);
+        setLitCount(6);
+        return;
+      }
     }
 
-    if (lastAnimatedIdRef.current === taskId) {
-      setLitCount(6);
-      return;
-    }
-
-    lastAnimatedIdRef.current = taskId;
+    setIsTransitionPlaying(true);
     setLitCount(1);
     const timers = [1, 2, 3, 4, 5].map((step) =>
-      window.setTimeout(() => setLitCount(step + 1), step * 180)
+      window.setTimeout(() => {
+        setLitCount(step + 1);
+        if (step === 5) {
+          setIsTransitionPlaying(false);
+        }
+      }, step * 180)
     );
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [result?.task_id, isSubmitting]);
+  }, [result, transitionKey]);
 
   const escalated = Boolean(result?.plan.escalated_at_runtime);
   const blocked = Boolean(result?.plan.escalation_blocked_by_budget);
@@ -100,160 +161,160 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
       index: 1,
       label: "Input",
       detail: result?.has_image ? "Visual Frame" : "Task Query",
-      state: isSubmitting ? "active" : result ? "emerald" : "idle",
+      state: isTransitionPlaying && isSubmitting ? "active" : result ? "emerald" : "idle",
       inputsSummary: result
-        ? `${result.modality} · ${result.environment} env · ${
-            result.image_filename || "no image attached"
-          }${
-            result.image_width && result.image_height
-              ? ` (${result.image_width}×${result.image_height})`
-              : ""
+        ? `${formatHumanLabel(result.environment)} scene · ${
+            result.has_image ? "Camera frame attached" : "Text request"
           }`
-        : "Camera frame, user query, environment metadata, and sensor flags.",
+        : "Live camera view, user question, and surroundings.",
       decisionRule:
-        "Validates frame encoding, resolution, and scene telemetry before profiling.",
-      confidenceLabel: result?.has_image ? "Frame Validated (100%)" : "Text Payload Ready",
+        "Checks image clarity and lighting before choosing the right assistant.",
+      confidenceLabel: result?.has_image ? "Frame Ready" : "Request Ready",
       latencyLabel: "0.5 ms",
     },
     {
       id: "complexity",
       index: 2,
-      label: "Complexity Estimator",
+      label: "Scene Check",
       detail: result
-        ? `${Math.round(result.profile.complexity_score * 100)}% (${result.profile.complexity_level})`
-        : "Risk + Intent",
-      state: isSubmitting ? "active" : result ? "emerald" : "idle",
+        ? `${Math.round(result.profile.complexity_score * 100)}% (${formatHumanLabel(result.profile.complexity_level)})`
+        : "Difficulty & Safety",
+      state: isTransitionPlaying && isSubmitting ? "active" : result ? "emerald" : "idle",
       inputsSummary: result
-        ? `Category: ${result.profile.task_category} · Required: ${result.profile.required_capabilities.join(
-            ", "
-          )}`
-        : "Query intent, safety_critical flag, low_light, motion_blur, clutter.",
+        ? `Goal: ${formatHumanLabel(result.profile.task_category)} · Needs: ${result.profile.required_capabilities
+            .map(formatHumanLabel)
+            .join(", ")}`
+        : "Checks what the user needs and whether the scene is dark or urgent.",
       decisionRule: result
         ? result.profile.factors[0]?.reason ||
-          `Complexity=${Math.round(result.profile.complexity_score * 100)}%, Risk=${
-            result.risk.risk_level
-          }`
-        : "Computes normalized complexity and risk score to prevent blind heavy calls.",
+          `Difficulty ${Math.round(result.profile.complexity_score * 100)}%, Safety priority: ${formatHumanLabel(result.risk.risk_level)}`
+        : "Scores scene difficulty and safety priority to avoid slow cloud calls.",
       confidenceLabel: result
-        ? `Risk ${Math.round(result.risk.risk_score * 100)}% (${result.risk.risk_level})`
-        : "Risk Scoring Active",
+        ? `Safety Risk ${Math.round(result.risk.risk_score * 100)}%`
+        : "Safety Check Ready",
       latencyLabel: triageStage ? `${triageStage.measured_ms.toFixed(1)} ms` : "~2.0 ms",
     },
     {
       id: "graph",
       index: 3,
-      label: "Dynamic Graph",
-      detail: result ? `${result.plan.nodes.length} Active Nodes` : "Path Planner",
-      state: isSubmitting ? "active" : result ? "emerald" : "idle",
+      label: "Smart Route",
+      detail: result ? `${result.plan.nodes.length} Active Steps` : "Route Selection",
+      state: isTransitionPlaying && isSubmitting ? "active" : result ? "emerald" : "idle",
       inputsSummary: result
-        ? `Budget Tier: ${result.budget.tier} (cap ${result.budget.max_latency_ms} ms) · Pathway: ${result.plan.pathway_id}`
-        : "Capability requirements paired against BudgetTier caps.",
+        ? `Power mode: ${formatHumanLabel(result.budget.tier)} (${result.budget.max_latency_ms} ms limit) · ${result.plan.pathway_name}`
+        : "Matches scene needs to your current speed and battery setting.",
       decisionRule: result
-        ? result.plan.decision_rationale[0] ||
-          `Pruned ${result.plan.skipped_components.length} redundant stages to meet budget.`
-        : "Selects minimal DAG pathway covering needed capabilities within battery caps.",
+        ? `Skipped ${result.plan.skipped_components.length} unnecessary step${
+            result.plan.skipped_components.length === 1 ? "" : "s"
+          } to keep guidance fast.`
+        : "Selects only the steps needed to answer quickly and save battery.",
       confidenceLabel: result?.verification.plan_valid
-        ? "Plan Coverage 100%"
-        : "Capability Matched",
+        ? "Route Verified"
+        : "Route Matched",
       latencyLabel: result ? `${result.orchestration_latency_ms.toFixed(1)} ms` : "~1.0 ms",
     },
     {
       id: "execution",
       index: 4,
-      label: "Model Execution",
+      label: "Visual Scan",
       detail: result
         ? `${result.actual_total_latency_ms.toFixed(0)} ms`
-        : "YOLOWorld / OCR",
-      state: isSubmitting
-        ? "active"
-        : result?.ocr_output && !result?.vision_output
-          ? "amber"
-          : result
-            ? "emerald"
-            : "idle",
+        : "Vision / Text",
+      state:
+        isTransitionPlaying && isSubmitting
+          ? "active"
+          : result?.ocr_output && !result?.vision_output
+            ? "amber"
+            : result
+              ? "emerald"
+              : "idle",
       inputsSummary: result
-        ? `Executed: ${
+        ? `Ran: ${
             result.execution_stages
               .filter((s) => s.status.includes("executed"))
-              .map((s) => s.component_name)
-              .join(" → ") || "heuristic triage"
+              .map((s) => STAGE_FRIENDLY_NAMES[s.component_id] || s.component_name)
+              .join(" → ") || "quick check"
           }`
-        : "Runs selected ONNX edge adapters (YOLOWorld vision / PP-OCRv4 text).",
+        : "Runs fast on-device obstacle vision or label text reading.",
       decisionRule:
-        "Executes fast local perception lazily on CPU/ONNX, keeping heavy Cloud VLM unscheduled.",
+        "Answers directly on the device whenever possible without waiting on the cloud.",
       confidenceLabel: visionConfPct
-        ? `Top Object ${visionConfPct}`
+        ? `Object Match ${visionConfPct}`
         : ocrConfPct
-          ? `Avg OCR ${ocrConfPct}`
+          ? `Text Clarity ${ocrConfPct}`
           : result?.vlm_output
-            ? `VLM ${Math.round(result.vlm_output.confidence * 100)}%`
-            : "Local Edge Ready",
+            ? `Assistant ${Math.round(result.vlm_output.confidence * 100)}%`
+            : "Ready on Device",
       latencyLabel: result ? `${modelExecMs.toFixed(1)} ms` : "~45 ms",
     },
     {
       id: "confidence",
       index: 5,
-      label: "Confidence Check",
+      label: "Quality Check",
       detail: result
         ? escalated || blocked
-          ? "Uncertainty Flag"
-          : "Threshold Passed"
-        : "Gate Eval",
-      state: isSubmitting
-        ? "active"
-        : escalated || blocked
-          ? "coral"
-          : result
-            ? "amber"
-            : "idle",
+          ? "Needs Double-Check"
+          : "Clear Result"
+        : "Clarity Check",
+      state:
+        isTransitionPlaying && isSubmitting
+          ? "active"
+          : escalated || blocked
+            ? "coral"
+            : result
+              ? "amber"
+              : "idle",
       inputsSummary: result
         ? visionConfPct
-          ? `Max Vision Conf: ${visionConfPct} (Threshold >= 55%)`
+          ? `Best Object Match: ${visionConfPct}`
           : ocrConfPct
-            ? `Avg OCR Conf: ${ocrConfPct} (Threshold >= 78%)`
-            : "Low detection / uncertainty flags inspected"
-        : "Closed-loop runtime check against confidence thresholds (55% Vision / 78% OCR).",
+            ? `Average Text Clarity: ${ocrConfPct}`
+            : "Checked scene clarity and safety flags"
+        : "Verifies that local vision and text results are clear enough to trust.",
       decisionRule: result
-        ? result.plan.escalation_reasons?.length
-          ? result.plan.escalation_reasons.join("; ")
-          : "Local perception cleared confidence threshold cleanly."
-        : "Triggers Cloud VLM only when local detections are missing or uncertain.",
+        ? escalated
+          ? "Local scan was uncertain, so the deep assistant double-checked the scene."
+          : blocked
+            ? "Battery Saver kept the answer local and added a safety caution."
+            : "Local vision passed the clarity check cleanly."
+        : "Only asks the deep assistant for help when local clarity is low.",
       confidenceLabel: escalated
-        ? "Below Gate → Escalate"
+        ? "Escalated for Clarity"
         : blocked
-          ? "Below Gate → Blocked"
-          : "Gate Passed",
+          ? "Capped by Battery Mode"
+          : "Clarity Passed",
       latencyLabel: "< 0.5 ms",
     },
     {
       id: "termination",
       index: 6,
-      label: "Escalation / Termination",
+      label: "Final Guidance",
       detail: result
         ? blocked
-          ? "Budget Capped"
+          ? "Battery Capped"
           : escalated || vlmPlanned
-            ? "Cloud VLM"
-            : "Early Exit Saved"
-        : "Output Ready",
-      state: isSubmitting
-        ? "active"
-        : escalated || blocked
-          ? "coral"
-          : result
-            ? "emerald"
-            : "idle",
+            ? "Deep Verified"
+            : "Fast Local Exit"
+        : "Voice Ready",
+      state:
+        isTransitionPlaying && isSubmitting
+          ? "active"
+          : escalated || blocked
+            ? "coral"
+            : result
+              ? "emerald"
+              : "idle",
       inputsSummary: result
-        ? `Saved ${result.plan.estimated_cost_savings_pct}% cost vs fixed baseline (${result.plan.skipped_components.length} skipped)`
-        : "Either exits early with local speech output or escalates via safety verifier.",
+        ? `Saved ${result.plan.estimated_cost_savings_pct}% battery vs. standard cloud (${result.plan.skipped_components.length} skipped)`
+        : "Delivers spoken guidance directly or completes a safety double-check.",
       decisionRule: blocked
-        ? "Budget gate halted Cloud VLM call and emitted explicit uncertainty warning."
+        ? "Kept execution under the Battery Saver limit and spoke a clear caution."
         : escalated || vlmPlanned
-          ? "Invoked Cloud VLM contextual reasoner and verified final safety constraints."
-          : "Early termination succeeded locally with zero cloud tokens spent.",
+          ? "Completed deep scene check and verified safety guidance."
+          : "Finished locally with clear spoken guidance and zero cloud delay.",
       confidenceLabel: result?.verification.safety_gate_satisfied
-        ? "Safety Gate Verified"
-        : "Safety Notice Emitted",
+        ? "Safety Verified"
+        : "Caution Added",
       latencyLabel: verifierStage ? `${verifierStage.measured_ms.toFixed(1)} ms` : "< 1.0 ms",
     },
   ];
@@ -268,7 +329,7 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
         ? "ring-2 ring-emerald-400/70 ring-offset-2 ring-offset-[#11131A] [transform:translateY(-2px)_translateZ(12px)]"
         : "";
 
-    if (idx >= litCount && (isSubmitting || result)) {
+    if (isTransitionPlaying && idx >= litCount) {
       return `${baseHover} ${selectedRing} border-white/[0.06] bg-[#08090D] text-slate-500 opacity-55 [transform:translateZ(-4px)]`;
     }
 
@@ -287,7 +348,8 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
   };
 
   const connectorStroke = (step: StageDetailView, idx: number) => {
-    if (idx + 1 >= litCount) return "#334155";
+    if (isTransitionPlaying && idx + 1 >= litCount) return "#334155";
+    if (!result && !isTransitionPlaying) return "#334155";
     if (step.state === "coral") return "#F43F5E";
     if (step.state === "amber") return "#F59E0B";
     return "#10B981";
@@ -300,19 +362,19 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-400">
-            Interactive Decision Flowchart
+          <span className="font-sans text-xs font-semibold text-slate-300">
+            Decision Flow
           </span>
-          <span className="hidden rounded-full bg-white/5 px-2 py-0.5 font-mono text-[10px] text-slate-400 sm:inline-block">
-            Click any stage to inspect
+          <span className="hidden rounded-full bg-white/5 px-2.5 py-0.5 font-sans text-xs text-slate-400 sm:inline-block">
+            Tap any step for details
           </span>
         </div>
-        <span className="font-mono text-[11px] text-emerald-400">
-          {litCount > 0 && litCount < 6
-            ? `Highlighting stage ${litCount}/6...`
+        <span className="font-sans text-xs font-medium text-emerald-400">
+          {isTransitionPlaying && litCount > 0 && litCount <= 6
+            ? `Checking step ${litCount} of 6...`
             : result
-              ? `Pathway: ${result.plan.pathway_name}`
-              : "Ready · Tap a node or scenario"}
+              ? `Route: ${result.plan.pathway_name}`
+              : "Ready · Tap a step or run a scenario"}
         </span>
       </div>
 
@@ -332,17 +394,17 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
               )}`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="font-mono text-[10px] text-slate-400">
+                <span className="font-sans text-xs font-medium tabular-nums text-slate-400">
                   0{step.index}
                 </span>
-                <span className="font-mono text-[10px] opacity-80">
-                  {selectedStageId === step.id ? "OPEN" : step.latencyLabel}
+                <span className="font-sans text-xs tabular-nums opacity-85">
+                  {selectedStageId === step.id ? "Open" : step.latencyLabel}
                 </span>
               </div>
-              <div className="mt-0.5 truncate font-sans text-xs font-semibold text-white">
+              <div className="mt-0.5 truncate font-sans text-sm font-semibold text-white">
                 {step.label}
               </div>
-              <div className="mt-0.5 truncate font-mono text-[10px]">
+              <div className="mt-0.5 truncate font-sans text-xs opacity-90">
                 {step.detail}
               </div>
             </button>
@@ -388,17 +450,17 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-400">
-                STAGE 0{activeStage.index}
+              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-sans text-xs font-medium tabular-nums text-emerald-400">
+                Step 0{activeStage.index}
               </span>
-              <h4 className="font-sans text-sm font-bold text-white">
+              <h4 className="font-sans text-sm font-semibold text-white">
                 {activeStage.label}
               </h4>
             </div>
             <button
               type="button"
               onClick={() => setSelectedStageId(null)}
-              className="rounded-lg bg-white/5 px-2.5 py-1 font-mono text-[10px] text-slate-300 transition hover:bg-white/10 hover:text-white active:scale-[0.98]"
+              className="rounded-lg bg-white/5 px-2.5 py-1 font-sans text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white active:scale-[0.98]"
             >
               Close ×
             </button>
@@ -406,37 +468,37 @@ export const ArchitecturePipelineBar: React.FC<ArchitecturePipelineBarProps> = (
 
           <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
             <div className="min-w-0 break-words">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                Exact Inputs
+              <div className="font-sans text-xs font-medium text-slate-400">
+                What Was Checked
               </div>
-              <p className="mt-1 break-words leading-relaxed text-slate-200">
+              <p className="mt-1 break-words font-sans text-xs leading-relaxed text-slate-200">
                 {activeStage.inputsSummary}
               </p>
             </div>
 
             <div className="min-w-0 break-words">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                Decision Rule
+              <div className="font-sans text-xs font-medium text-slate-400">
+                Why This Happened
               </div>
-              <p className="mt-1 break-words leading-relaxed text-slate-200">
+              <p className="mt-1 break-words font-sans text-xs leading-relaxed text-slate-200">
                 {activeStage.decisionRule}
               </p>
             </div>
 
             <div className="min-w-0 break-words">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                Confidence / Gate
+              <div className="font-sans text-xs font-medium text-slate-400">
+                Result Status
               </div>
-              <p className="mt-1 break-words font-mono font-semibold text-emerald-400">
+              <p className="mt-1 break-words font-sans text-sm font-semibold text-emerald-400">
                 {activeStage.confidenceLabel}
               </p>
             </div>
 
             <div className="min-w-0 break-words">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                Latency Contribution
+              <div className="font-sans text-xs font-medium text-slate-400">
+                Step Time
               </div>
-              <p className="mt-1 font-mono text-base font-bold text-white">
+              <p className="mt-1 font-sans text-base font-semibold tabular-nums text-white">
                 {activeStage.latencyLabel}
               </p>
             </div>

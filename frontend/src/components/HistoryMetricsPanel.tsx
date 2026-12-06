@@ -52,23 +52,23 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
           className="flex w-full flex-wrap items-center justify-between gap-4 px-6 py-4 text-left transition hover:bg-white/[0.02]"
         >
           <div>
-            <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-emerald-400">
-              Persistent SQLite Telemetry
+            <span className="font-sans text-xs font-medium text-emerald-400">
+              Activity History
             </span>
             <h3
               id="history-heading"
-              className="mt-0.5 font-sans text-base font-bold text-white"
+              className="mt-0.5 font-sans text-base font-semibold text-white"
             >
-              Audit Telemetry Archive ({totalRouted} Routed Tasks)
+              Recent Assistance History ({totalRouted} Scans)
             </h3>
-            <p className="mt-0.5 font-mono text-[11px] text-slate-400">
-              {metrics?.avg_actual_latency_ms ?? 0} ms avg latency ·{" "}
-              {metrics?.avg_estimated_cost_savings_pct ?? 0}% avg cost saved
+            <p className="mt-0.5 font-sans text-xs tabular-nums text-slate-400">
+              {metrics?.avg_actual_latency_ms ?? 0} ms avg speed ·{" "}
+              {metrics?.avg_estimated_cost_savings_pct ?? 0}% avg battery saved
             </p>
           </div>
 
-          <span className="rounded-full border border-white/15 bg-white/5 px-4 py-1.5 font-mono text-xs font-medium text-emerald-400">
-            {expanded ? "Collapse Archive ▲" : "Expand Archive ▼"}
+          <span className="rounded-full border border-white/15 bg-white/5 px-4 py-1.5 font-sans text-xs font-medium text-emerald-400">
+            {expanded ? "Hide History ▲" : "Show History ▼"}
           </span>
         </button>
 
@@ -79,12 +79,12 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search routed logs..."
-                aria-label="Search routing logs"
-                className="w-56 rounded-xl border border-white/10 bg-[#08090D] px-3 py-1.5 font-mono text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                placeholder="Search recent scans..."
+                aria-label="Search recent scans"
+                className="w-56 rounded-xl border border-white/10 bg-[#08090D] px-3 py-1.5 font-sans text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
               />
 
-              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5 font-sans text-xs">
                 {(
                   [
                     { id: "all", label: "All" },
@@ -97,9 +97,9 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
                     key={f.id}
                     type="button"
                     onClick={() => setFilter(f.id)}
-                    className={`rounded-lg px-2.5 py-1 transition ${
+                    className={`rounded-lg px-2.5 py-1 font-medium transition ${
                       filter === f.id
-                        ? "bg-emerald-500 font-semibold text-slate-950"
+                        ? "bg-emerald-500 text-slate-950"
                         : "bg-white/5 text-slate-400 hover:text-white"
                     }`}
                   >
@@ -110,20 +110,20 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
             </div>
 
             {filteredHistory.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-400">
+              <p className="py-6 text-center font-sans text-sm text-slate-400">
                 No matching routing logs recorded yet.
               </p>
             ) : (
               <div className="max-h-[300px] overflow-auto">
-                <table className="w-full border-collapse text-left text-xs">
+                <table className="w-full border-collapse text-left font-sans text-xs">
                   <thead className="sticky top-0 bg-[#11131A]">
-                    <tr className="border-b border-white/[0.08] font-mono text-[11px] uppercase tracking-wider text-slate-400">
-                      <th className="py-2.5 pr-4 font-normal">Scene Prompt</th>
-                      <th className="py-2.5 pr-4 font-normal">Route Chosen</th>
-                      <th className="py-2.5 pr-4 font-normal">Risk</th>
-                      <th className="py-2.5 pr-4 text-right font-normal">Latency</th>
-                      <th className="py-2.5 pr-4 text-right font-normal">Saved</th>
-                      <th className="py-2.5 font-normal">Outcome</th>
+                    <tr className="border-b border-white/[0.08] text-xs font-medium text-slate-400">
+                      <th className="py-2.5 pr-4 font-medium">Scene Prompt</th>
+                      <th className="py-2.5 pr-4 font-medium">Route Chosen</th>
+                      <th className="py-2.5 pr-4 font-medium">Risk</th>
+                      <th className="py-2.5 pr-4 text-right font-medium">Latency</th>
+                      <th className="py-2.5 pr-4 text-right font-medium">Saved</th>
+                      <th className="py-2.5 font-medium">Outcome</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.06]">
@@ -141,16 +141,16 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
                             <div className="truncate font-medium text-white">
                               {item.task_description}
                             </div>
-                            <div className="font-mono text-[10px] text-slate-400">
-                              {item.profile.task_category}
+                            <div className="text-xs capitalize text-slate-400">
+                              {item.profile.task_category.replace(/_/g, " ")}
                               {item.image_filename ? ` · ${item.image_filename}` : ""}
                             </div>
                           </td>
-                          <td className="py-2.5 pr-4 font-mono text-[11px] text-slate-300">
+                          <td className="py-2.5 pr-4 text-xs text-slate-300">
                             {item.plan.pathway_name}
                           </td>
                           <td
-                            className={`py-2.5 pr-4 font-mono text-[11px] uppercase ${
+                            className={`py-2.5 pr-4 text-xs font-medium capitalize ${
                               item.risk.risk_level === "high" ||
                               item.risk.risk_level === "critical"
                                 ? "text-rose-400"
@@ -159,25 +159,25 @@ export const HistoryMetricsPanel: React.FC<HistoryMetricsPanelProps> = ({
                           >
                             {item.risk.risk_level}
                           </td>
-                          <td className="py-2.5 pr-4 text-right font-mono tabular-nums text-white">
+                          <td className="py-2.5 pr-4 text-right tabular-nums text-white">
                             {item.actual_total_latency_ms.toFixed(0)} ms
                           </td>
-                          <td className="py-2.5 pr-4 text-right font-mono tabular-nums text-emerald-400">
+                          <td className="py-2.5 pr-4 text-right font-medium tabular-nums text-emerald-400">
                             {item.baseline_comparison
                               ? `${item.baseline_comparison.cost_savings_pct}%`
                               : `${item.plan.estimated_cost_savings_pct}%`}
                           </td>
                           <td className="py-2.5">
                             {item.plan.escalation_blocked_by_budget ? (
-                              <span className="inline-block rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-400">
+                              <span className="inline-block rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-400">
                                 Budget Cap
                               </span>
                             ) : item.plan.escalated_at_runtime ? (
-                              <span className="inline-block rounded-full bg-rose-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-rose-400">
+                              <span className="inline-block rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-400">
                                 Escalated
                               </span>
                             ) : (
-                              <span className="inline-block rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-emerald-400">
+                              <span className="inline-block rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-400">
                                 Local Pass
                               </span>
                             )}

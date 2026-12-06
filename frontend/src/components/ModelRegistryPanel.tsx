@@ -22,77 +22,77 @@ interface LayerSpec {
   isCloud?: boolean;
 }
 
-// Bottom-to-top neural architecture: Layer 01 (Base) -> Layer 05 (Top Shield)
+// Bottom-to-top 5-layer architecture: Layer 01 (Base) -> Layer 05 (Top Shield)
 const LAYER_SPECS: LayerSpec[] = [
   {
     layerNumber: "Layer 05",
     id: "safety_policy_verifier",
-    title: "Deterministic Safety & Plan Verifier",
-    tierLabel: "Top Shield · Final Audio Gate",
+    title: "Safety & Clarity Check",
+    tierLabel: "Final Audio Gate",
     latencyLabel: "8 ms",
-    footprintLabel: "In-Process Rule Engine · 0 MB",
-    contractInput: "ExecutionPlan + Vision/OCR/VLM evidence + RiskLevel",
-    contractOutput: "Verified SafetyGate status + sanitized spoken guidance",
+    footprintLabel: "Built-in · On Device",
+    contractInput: "Selected route, scene detections, and safety priority",
+    contractOutput: "Verified spoken warning or clear path confirmation",
     defaultNote:
-      "Validates capability coverage, safety-critical compliance, and budget caps before audio output.",
-    defaultCaps: ["safety_verification", "plan_consistency_check"],
+      "Confirms safety requirements and battery limits before speaking guidance aloud.",
+    defaultCaps: ["Safety Check", "Clarity Verification"],
     tone: "emerald",
   },
   {
     layerNumber: "Layer 04",
     id: "vlm_contextual_reasoner",
-    title: "Cloud Vision-Language Reasoner",
-    tierLabel: "Cloud Escalation Layer",
+    title: "Deep Scene Assistant",
+    tierLabel: "Cloud Backup Layer",
     latencyLabel: "950 ms",
-    footprintLabel: "Remote VLM API + Local Grounded Fallback",
-    contractInput: "Low-confidence perception + cropped frame + task intent",
-    contractOutput: "Semantic synthesis, uncertainty warnings, calibrated score",
+    footprintLabel: "Cloud Assisted · Optional",
+    contractInput: "Unclear scenes, dark frames, or complex surroundings",
+    contractOutput: "Detailed scene explanation and safety cautions",
     defaultNote:
-      "Invoked across the network boundary only when edge perception confidence falls short or scenes are ambiguous.",
-    defaultCaps: ["contextual_reasoning", "semantic_synthesis", "ambiguity_resolution"],
+      "Used only when fast on-device checks are unsure or the scene is difficult to read.",
+    defaultCaps: ["Scene Reasoning", "Low-Visibility Help", "Safety Context"],
     tone: "coral",
     isCloud: true,
   },
   {
     layerNumber: "Layer 03",
     id: "paddleocr_reader",
-    title: "PP-OCRv4 Text Reader",
-    tierLabel: "Edge ONNX Layer",
+    title: "Text & Label Reader",
+    tierLabel: "On-Device Layer",
     latencyLabel: "140 ms",
-    footprintLabel: "ONNX Runtime CPU · 18.4 MB",
-    contractInput: "Contrast-enhanced RGB frame",
-    contractOutput: "Filtered OcrLine[] boxes + text lines + avg confidence",
+    footprintLabel: "Runs Locally · 18.4 MB",
+    contractInput: "Close-up labels, signs, or printed text",
+    contractOutput: "Extracted text lines and reading clarity score",
     defaultNote:
-      "Extracts signage, prescription labels, and directional text strictly on-device when text capabilities are required.",
-    defaultCaps: ["text_extraction", "document_layout", "sign_reading"],
+      "Reads street signs, exit doors, and medicine labels directly on the device.",
+    defaultCaps: ["Text Reading", "Label Scanning", "Sign Recognition"],
     tone: "amber",
   },
   {
     layerNumber: "Layer 02",
     id: "yolov8n_detector",
-    title: "YOLOWorld Object Detector",
-    tierLabel: "Edge ONNX Layer",
+    title: "Obstacle & Object Vision",
+    tierLabel: "On-Device Layer",
     latencyLabel: "65 ms",
-    footprintLabel: "ONNX / Ultralytics Local · 12.2 MB",
-    contractInput: "640px RGB wearable frame (conf >= 0.50, iou = 0.45)",
-    contractOutput: "Area-prioritized DetectedObject[] bounding boxes",
+    footprintLabel: "Runs Locally · 12.2 MB",
+    contractInput: "Live camera view or uploaded scene photo",
+    contractOutput: "Detected obstacles, vehicles, people, and distances",
     defaultNote:
-      "Detects vehicles, pedestrians, doors, and obstacles locally in real time without network round-trips.",
-    defaultCaps: ["object_detection", "spatial_bounding", "obstacle_localization"],
+      "Spots vehicles, pedestrians, doors, and obstacles immediately without internet.",
+    defaultCaps: ["Obstacle Detection", "Distance Direction", "Fast Local Scan"],
     tone: "emerald",
   },
   {
     layerNumber: "Layer 01",
     id: "fast_heuristic_triage",
-    title: "Fast Heuristic Triage Engine",
-    tierLabel: "Base Gate · Intent & Budget",
+    title: "Quick Scene Check",
+    tierLabel: "Starting Gate",
     latencyLabel: "5 ms",
-    footprintLabel: "Deterministic Python Profiler · <1 MB",
-    contractInput: "TaskRequest + sensor flags + BudgetConstraints",
-    contractOutput: "TaskProfile + RiskAssessment + DAG ExecutionPlan",
+    footprintLabel: "Instant · On Device",
+    contractInput: "User request, surroundings, and battery mode",
+    contractOutput: "Fastest safe route for the current scene",
     defaultNote:
-      "Scores complexity, risk, and battery latency budgets before scheduling only the minimal required downstream stages.",
-    defaultCaps: ["task_triage", "intent_classification", "complexity_scoring"],
+      "Checks what the scene needs and skips heavy steps whenever a fast local answer works.",
+    defaultCaps: ["Scene Triage", "Intent Matching", "Battery Awareness"],
     tone: "emerald",
   },
 ];
@@ -112,20 +112,20 @@ interface TracePreset {
 const PACKET_TRACES: TracePreset[] = [
   {
     id: "street_hazard",
-    buttonTitle: "Trace 1: Street Hazard",
+    buttonTitle: "Case 1: Street Hazard",
     latencyTag: "21ms",
-    badgeText: "01 → 02 → 05 · Cloud Blocked",
+    badgeText: "01 → 02 → 05 · Stays Local",
     sequence: ["fast_heuristic_triage", "yolov8n_detector", "safety_policy_verifier"],
     airGapState: "bounced",
     cloudState: "blocked",
     summary:
-      "Emerald local pulse traverses Triage → YOLOWorld and bounces cleanly off the Network Air-Gap directly to Top Shield Verifier, keeping Layer 04 Cloud dark.",
+      "Detects the hazard locally through Obstacle Vision and speaks the warning immediately without using the cloud.",
   },
   {
     id: "blurry_medicine",
-    buttonTitle: "Trace 2: Blurry Medicine",
+    buttonTitle: "Case 2: Blurry Medicine",
     latencyTag: "498ms",
-    badgeText: "01 → 03 → 04 → 05 · Escalated",
+    badgeText: "01 → 03 → 04 → 05 · Double-Checked",
     sequence: [
       "fast_heuristic_triage",
       "paddleocr_reader",
@@ -135,11 +135,11 @@ const PACKET_TRACES: TracePreset[] = [
     airGapState: "pierced",
     cloudState: "active",
     summary:
-      "Amber pulse inspects label via PP-OCRv4, raises a low-certainty safety flare, pierces the Network Air-Gap into Cloud VLM (Layer 04), and finishes at Layer 05.",
+      "Reads the label first, notices uncertainty, and brings in the Deep Scene Assistant to verify dosage safety.",
   },
   {
     id: "low_battery",
-    buttonTitle: "Trace 3: Low-Battery Mode",
+    buttonTitle: "Case 3: Low-Battery Mode",
     latencyTag: "58ms",
     badgeText: "01 → 02 → 05 · Power Saver",
     sequence: ["fast_heuristic_triage", "yolov8n_detector", "safety_policy_verifier"],
@@ -147,7 +147,7 @@ const PACKET_TRACES: TracePreset[] = [
     cloudState: "locked",
     compressed: true,
     summary:
-      "Compresses stack into ultra-low-power local execution (01 → 02 → 05) with OCR sleeping and Cloud Layer 04 hardware-locked behind the Air-Gap.",
+      "Locks execution onto lightweight on-device layers only so wearable battery lasts through the day.",
   },
 ];
 
@@ -242,31 +242,31 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
 
     let borderBg = "border-white/15 bg-[#11131A]/90";
     let accentText = "text-emerald-400";
-    let statusTag = "STANDBY";
+    let statusTag = "Standby";
 
     if (isCloudDark) {
       borderBg = "border-white/[0.06] bg-[#0B0D13]/75 opacity-45";
       accentText = "text-slate-500";
       statusTag =
         activeTrace.cloudState === "locked"
-          ? "LOCKED · POWER SAVER"
-          : "BLOCKED · PRUNED";
+          ? "Locked · Power Saver"
+          : "Skipped locally";
     } else if (isLit) {
       if (spec.tone === "coral") {
         borderBg =
           "border-rose-400/80 bg-rose-500/20 shadow-[0_12px_32px_-8px_rgba(244,63,94,0.55)]";
         accentText = "text-rose-300";
-        statusTag = "ESCALATED · ACTIVE";
+        statusTag = "Deep check · Active";
       } else if (spec.tone === "amber") {
         borderBg =
           "border-amber-400/80 bg-amber-500/20 shadow-[0_12px_32px_-8px_rgba(245,158,11,0.5)]";
         accentText = "text-amber-300";
-        statusTag = "OCR PULSE · ACTIVE";
+        statusTag = "Text scan · Active";
       } else {
         borderBg =
           "border-emerald-400/80 bg-emerald-500/20 shadow-[0_12px_32px_-8px_rgba(16,185,129,0.55)]";
         accentText = "text-emerald-300";
-        statusTag = "LOCAL PULSE · ACTIVE";
+        statusTag = "On device · Active";
       }
     } else if (isSelected) {
       borderBg = "border-emerald-400/60 bg-[#151A26]/95";
@@ -296,19 +296,19 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
         >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className={`font-mono text-[11px] font-bold uppercase ${accentText}`}>
+            <span className={`font-sans text-xs font-semibold tabular-nums ${accentText}`}>
               {spec.layerNumber}
             </span>
-            <span className="font-sans text-sm font-bold text-white">
+            <span className="font-sans text-sm font-semibold text-white">
               {spec.title}
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="rounded-md bg-white/5 px-2 py-0.5 font-mono text-[10px] text-slate-300">
+            <span className="rounded-md bg-white/5 px-2.5 py-0.5 font-sans text-xs tabular-nums text-slate-300">
               {spec.latencyLabel}
             </span>
             <span
-              className={`rounded-full px-2.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+              className={`rounded-full px-2.5 py-0.5 font-sans text-[11px] font-medium ${
                 isCloudDark
                   ? "bg-white/5 text-slate-400"
                   : isLit
@@ -324,7 +324,7 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
             </span>
           </div>
         </div>
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-400">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 font-sans text-xs text-slate-400">
           <span>{spec.tierLabel}</span>
           <span>{spec.footprintLabel}</span>
         </div>
@@ -367,17 +367,17 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
       `}</style>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <span className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-400">
-            Section 04 · 3D Exploded Layer Stack
+          <span className="font-sans text-xs font-medium text-emerald-400">
+            5-Layer Smart System
           </span>
           <h2
             id="registry-heading"
             className="mt-1 font-sans text-3xl font-bold tracking-tight text-white"
           >
-            Edge-to-Cloud Isometric Neural Architecture
+            How A11yRoute Chooses the Right Assistant
           </h2>
-          <p className="mt-2 max-w-2xl text-sm text-slate-400">
-            Inspect how physical on-device ONNX inference layers sit safely beneath a hardware-enforced Network Air-Gap from optional Cloud VLM escalation.
+          <p className="mt-2 max-w-2xl font-sans text-sm leading-relaxed text-slate-400">
+            Fast on-device layers handle everyday scenes locally, while the cloud assistant steps in only when visibility is poor or safety needs a second check.
           </p>
         </div>
 
@@ -385,12 +385,12 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
           <button
             type="button"
             onClick={() => setExploded((v) => !v)}
-            className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 font-mono text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 active:scale-[0.98]"
+            className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2 font-sans text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/25 active:scale-[0.98]"
           >
-            {exploded ? "Flatten 3D Stack" : "Explode 3D Stack"}
+            {exploded ? "Compact View" : "Expanded View"}
           </button>
-          <span className="rounded-xl border border-white/10 bg-[#11131A] px-3 py-2 font-mono text-xs text-slate-300">
-            ONNX Edge · 42.8 MB
+          <span className="rounded-xl border border-white/10 bg-[#11131A] px-3 py-2 font-sans text-xs text-slate-300">
+            On-Device Ready
           </span>
         </div>
       </div>
@@ -416,9 +416,9 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
             {/* Layers 05 & 04 (Above Air-Gap) */}
             {topLayers.map((spec, idx) => renderWafer(spec, idx))}
 
-            {/* Glowing Dashed AIR-GAP / NETWORK BOUNDARY Plane */}
+            {/* Glowing Dashed ON-DEVICE / CLOUD BOUNDARY Plane */}
             <div
-              className={`relative flex items-center justify-between rounded-xl border-2 border-dashed px-4 py-2.5 font-mono text-[11px] font-bold uppercase tracking-wider transition-all duration-500 ${
+              className={`relative flex items-center justify-between rounded-xl border-2 border-dashed px-4 py-2.5 font-sans text-xs font-semibold transition-all duration-500 ${
                 activeTrace.airGapState === "pierced"
                   ? "border-rose-400 bg-rose-500/15 text-rose-300 shadow-[0_0_24px_rgba(244,63,94,0.35)]"
                   : activeTrace.airGapState === "locked"
@@ -426,13 +426,13 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
                     : "border-emerald-400/70 bg-emerald-500/10 text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.25)]"
               }`}
             >
-              <span>⚡ AIR-GAP / NETWORK BOUNDARY</span>
+              <span>On-Device Boundary</span>
               <span>
                 {activeTrace.airGapState === "pierced"
-                  ? "PIERCED → CLOUD ESCALATION"
+                  ? "Cloud Assisted"
                   : activeTrace.airGapState === "locked"
-                    ? "LOCKED · POWER SAVER"
-                    : "SHIELD ACTIVE · BOUNCED LOCAL"}
+                    ? "Locked · Power Saver"
+                    : "Stayed Local"}
               </span>
             </div>
 
@@ -441,16 +441,16 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
           </div>
         </div>
 
-        {/* Right Side: Live Packet Tracer & Selected Layer Contract Inspector */}
+        {/* Right Side: Live Path Preview & Selected Layer Details */}
         <div className="flex min-w-0 flex-col justify-between gap-5 rounded-2xl border border-white/[0.08] bg-[#11131A] p-6 lg:col-span-5">
-          {/* Interactive "Trace a Live Packet" Triggers */}
+          {/* Interactive Path Triggers */}
           <div>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
-              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                Trace a Live Packet
+              <span className="font-sans text-xs font-semibold text-emerald-400">
+                Test a Live Path
               </span>
-              <span className="font-mono text-[10px] text-slate-400">
-                {isManualHold ? "Manual Focus (Resuming in 6s)" : "Auto-Loop · 4.5s Pulse"}
+              <span className="font-sans text-xs text-slate-400">
+                {isManualHold ? "Paused on selection" : "Auto-Preview"}
               </span>
             </div>
 
@@ -473,15 +473,15 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
                     }`}
                   >
                     <div>
-                      <div className="font-sans text-xs font-bold text-white">
+                      <div className="font-sans text-xs font-semibold text-white">
                         {trace.buttonTitle} ({trace.latencyTag})
                       </div>
-                      <div className="font-mono text-[10px] text-slate-400">
+                      <div className="font-sans text-xs text-slate-400">
                         {trace.badgeText}
                       </div>
                     </div>
-                    <span className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-white">
-                      Pulse →
+                    <span className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 font-sans text-xs font-medium text-white">
+                      Preview →
                     </span>
                   </button>
                 );
@@ -493,63 +493,61 @@ export const ModelRegistryPanel: React.FC<ModelRegistryPanelProps> = ({
             </p>
           </div>
 
-          {/* Selected Layer Contract Inspector */}
+          {/* Selected Layer Details */}
           <div className="rounded-xl border border-white/[0.08] bg-[#08090D] p-4">
             <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
-              <span className="font-mono text-[11px] font-semibold uppercase text-emerald-400">
-                {selectedLayer.layerNumber} Inspector
+              <span className="font-sans text-xs font-semibold text-emerald-400">
+                {selectedLayer.layerNumber} Details
               </span>
-              <span className="font-mono text-[10px] text-slate-400">
-                {selectedLayer.id}
+              <span className="font-sans text-xs text-slate-400">
+                {selectedLayer.tierLabel}
               </span>
             </div>
 
-            <h3 className="font-sans text-base font-bold text-white">
-              {registeredModel?.name || selectedLayer.title}
+            <h3 className="font-sans text-base font-semibold text-white">
+              {selectedLayer.title}
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-400">
-              {registeredModel?.documentation_note || selectedLayer.defaultNote}
+            <p className="mt-1 font-sans text-xs leading-relaxed text-slate-400">
+              {selectedLayer.defaultNote}
             </p>
 
-            <div className="mt-3 grid grid-cols-2 gap-2.5 font-mono text-[11px]">
+            <div className="mt-3 grid grid-cols-2 gap-2.5 font-sans text-xs">
               <div className="rounded-lg border border-white/[0.06] bg-[#11131A] p-2.5">
-                <div className="text-[10px] uppercase text-slate-400">Latency Target</div>
-                <div className="mt-0.5 font-bold text-white">
+                <div className="text-xs text-slate-400">Target Speed</div>
+                <div className="mt-0.5 font-semibold tabular-nums text-white">
                   {registeredModel
                     ? `${registeredModel.expected_latency_ms} ms`
                     : selectedLayer.latencyLabel}
                 </div>
               </div>
               <div className="rounded-lg border border-white/[0.06] bg-[#11131A] p-2.5">
-                <div className="text-[10px] uppercase text-slate-400">Compute Cost</div>
-                <div className="mt-0.5 font-bold text-emerald-400">
+                <div className="text-xs text-slate-400">Energy Weight</div>
+                <div className="mt-0.5 font-semibold tabular-nums text-emerald-400">
                   {registeredModel
                     ? `${registeredModel.expected_cost_units.toFixed(1)} units`
-                    : "Edge Local"}
+                    : "On Device"}
                 </div>
               </div>
             </div>
 
-            <div className="mt-3 space-y-1.5 font-mono text-[10px]">
+            <div className="mt-3 space-y-1.5 font-sans text-xs">
               <div className="text-slate-300">
-                <span className="text-slate-500">IN:</span> {selectedLayer.contractInput}
+                <span className="font-medium text-slate-500">Takes in:</span> {selectedLayer.contractInput}
               </div>
               <div className="text-slate-300">
-                <span className="text-slate-500">OUT:</span> {selectedLayer.contractOutput}
+                <span className="font-medium text-slate-500">Delivers:</span> {selectedLayer.contractOutput}
               </div>
             </div>
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {(registeredModel?.capabilities || selectedLayer.defaultCaps).map(
-                (cap) => (
-                  <span
-                    key={cap}
-                    className="rounded-md bg-white/5 px-2 py-0.5 font-mono text-[10px] text-slate-300"
-                  >
-                    {cap}
-                  </span>
-                )
-              )}
+              {selectedLayer.defaultCaps.map((cap) => (
+                <span
+                  key={cap}
+                  className="rounded-md bg-white/5 px-2.5 py-0.5 font-sans text-xs text-slate-300"
+                >
+                  {cap}
+                </span>
+              ))}
             </div>
           </div>
         </div>

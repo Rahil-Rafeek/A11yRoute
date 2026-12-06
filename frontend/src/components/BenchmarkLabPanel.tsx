@@ -242,6 +242,14 @@ function mapY(pct: number): number {
   return PLOT_BOTTOM - (clamped / 100) * PLOT_H;
 }
 
+const STAGE_DISPLAY_NAMES: Record<string, string> = {
+  fast_heuristic_triage: "Quick Check",
+  yolov8n_detector: "Obstacle Vision",
+  paddleocr_reader: "Text Reader",
+  vlm_contextual_reasoner: "Deep Assistant",
+  safety_policy_verifier: "Safety Check",
+};
+
 function getScenarioTone(s: ScenarioBenchmarkResult) {
   if (s.escalated_at_runtime) {
     return {
@@ -470,33 +478,33 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
       {/* Header Row with Inline Benchmark Summary Strip */}
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <span className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-400">
-            Section 03 · Telemetry Scatter Lab
+          <span className="font-sans text-xs font-medium text-emerald-400">
+            Performance &amp; Battery
           </span>
           <h2
             id="benchmark-lab-heading"
             className="mt-1 font-sans text-3xl font-bold tracking-tight text-white"
           >
-            Efficiency Matrix &amp; Wearable Battery Proof
+            Speed &amp; Wearable Battery Comparison
           </h2>
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 font-mono text-xs">
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 font-sans text-xs font-medium tabular-nums">
             <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
-              +{avgSavingsPct}% Compute Preserved
+              +{avgSavingsPct}% Battery Preserved
             </span>
             <span className="rounded-full border border-white/10 bg-[#11131A] px-3 py-1 text-slate-300">
-              {avgLatencySavedPct}% Avg Latency Reduction
+              {avgLatencySavedPct}% Faster Response
             </span>
             <span className="rounded-full border border-white/10 bg-[#11131A] px-3 py-1 text-slate-300">
-              {safetyCompliancePct}% Safety Gate Compliance
+              {safetyCompliancePct}% Safety Verified
             </span>
             <span className="rounded-full border border-white/10 bg-[#11131A] px-3 py-1 text-slate-400">
-              {report ? `Live Run: ${report.run_id}` : "Baseline Verified Reference"}
+              {report ? "Live Test Complete" : "Verified Reference"}
             </span>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 font-mono text-xs">
+          <div className="flex items-center gap-2 font-sans text-xs font-medium">
             <button
               type="button"
               data-export-url={exportJsonUrl}
@@ -529,52 +537,52 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-3.5 font-mono text-xs text-emerald-300"
+          className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-3.5 font-sans text-sm font-medium text-emerald-300"
         >
           <span className="animate-pulse">
-            Benchmarking Fixed Always-Cloud vs. Adaptive Runtime across all 8 assistive scenarios...
+            Comparing Standard Cloud vs. A11yRoute across all 8 everyday scenarios...
           </span>
         </div>
       )}
 
-      {/* VISUALIZATION A: 2D Latency-vs-Savings Efficiency Scatter Matrix */}
+      {/* VISUALIZATION A: Speed vs. Battery Savings */}
       <div className="rounded-2xl border border-white/[0.08] bg-[#11131A] p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
           <div>
-            <span className="font-mono text-[11px] uppercase tracking-wider text-emerald-400">
-              Visualization A · Coordinate Vector Lab
+            <span className="font-sans text-xs font-medium text-emerald-400">
+              Response Comparison
             </span>
-            <h3 className="font-sans text-lg font-bold text-white">
-              2D Latency-vs-Savings Efficiency Scatter Matrix
+            <h3 className="font-sans text-lg font-semibold text-white">
+              Speed vs. Battery Savings Across 8 Scenarios
             </h3>
           </div>
-          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-400">
+          <div className="flex flex-wrap items-center gap-3 font-sans text-xs text-slate-400">
             <span className="inline-flex items-center gap-1.5 text-emerald-400">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />
               Fast Local
             </span>
             <span className="inline-flex items-center gap-1.5 text-amber-400">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />
-              Budget Capped
+              Battery Capped
             </span>
             <span className="inline-flex items-center gap-1.5 text-rose-400">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-rose-500" />
-              Escalated
+              Deep Check
             </span>
             <span className="inline-flex items-center gap-1.5 text-slate-400">
               <span className="inline-block h-2.5 w-2.5 rounded-full border border-slate-400" />
-              Fixed Cloud Ghost
+              Standard Cloud
             </span>
             <button
               type="button"
               onClick={() => setAutoTour((v) => !v)}
-              className={`rounded-full border px-3 py-1 text-[10px] font-semibold transition ${
+              className={`rounded-full border px-3 py-1 font-sans text-xs font-medium transition ${
                 autoTour && !isHoveringNode
                   ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                   : "border-amber-400/50 bg-amber-500 text-slate-950 hover:bg-amber-400"
               }`}
             >
-              {autoTour ? "Auto-Tour: ON" : "Resume Auto-Tour"}
+              {autoTour ? "Auto-Tour: On" : "Resume Auto-Tour"}
             </button>
           </div>
         </div>
@@ -627,11 +635,11 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                 x={PLOT_LEFT + 6}
                 y={PLOT_TOP + 15}
                 fill="#34D399"
-                fontSize="10"
-                fontWeight="600"
-                fontFamily="Geist Mono, monospace"
+                fontSize="10.5"
+                fontWeight="500"
+                fontFamily="'IBM Plex Sans', sans-serif"
               >
-                REAL-TIME SAFETY ZONE (&lt;150ms)
+                Real-time safety zone (&lt;150 ms)
               </text>
 
               {/* Coordinate Grid Lines */}
@@ -653,7 +661,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                       textAnchor="end"
                       fill="#64748B"
                       fontSize="10"
-                      fontFamily="Geist Mono, monospace"
+                      fontFamily="'IBM Plex Sans', sans-serif"
                     >
                       {pct}%
                     </text>
@@ -679,7 +687,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                       textAnchor="middle"
                       fill="#64748B"
                       fontSize="10"
-                      fontFamily="Geist Mono, monospace"
+                      fontFamily="'IBM Plex Sans', sans-serif"
                     >
                       {ms}ms
                     </text>
@@ -693,10 +701,11 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                 y={332}
                 textAnchor="middle"
                 fill="#94A3B8"
-                fontSize="10"
-                fontFamily="Geist Mono, monospace"
+                fontSize="10.5"
+                fontWeight="500"
+                fontFamily="'IBM Plex Sans', sans-serif"
               >
-                INFERENCE LATENCY (0ms → 1,200ms)
+                Inference latency (0–1,200 ms)
               </text>
               <text
                 x={14}
@@ -704,10 +713,11 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                 textAnchor="middle"
                 transform={`rotate(-90 14 ${(PLOT_TOP + PLOT_BOTTOM) / 2})`}
                 fill="#94A3B8"
-                fontSize="10"
-                fontFamily="Geist Mono, monospace"
+                fontSize="10.5"
+                fontWeight="500"
+                fontFamily="'IBM Plex Sans', sans-serif"
               >
-                COMPUTE &amp; BATTERY SAVED (%)
+                Compute &amp; battery saved (%)
               </text>
 
               {/* Dashed Vector Lines from Fixed Cloud Ghost -> Adaptive Node */}
@@ -839,95 +849,117 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
               className="pointer-events-none absolute z-20 w-56 rounded-xl border border-white/15 bg-[#11131A]/90 p-3 shadow-2xl backdrop-blur-md transition-all duration-500 ease-out"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate font-sans text-xs font-bold text-white">
+                <span className="truncate font-sans text-xs font-semibold text-white">
                   {activeScenario.scenario_name}
                 </span>
                 <span
-                  className={`shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${activeTone.pillClass}`}
+                  className={`shrink-0 rounded-full border px-2 py-0.5 font-sans text-[11px] font-medium ${activeTone.pillClass}`}
                 >
                   {activeTone.label}
                 </span>
               </div>
-              <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-slate-300">
+              <div className="mt-1.5 flex items-center justify-between font-sans text-xs tabular-nums text-slate-300">
                 <span>
-                  Fixed {activeScenario.fixed_actual_latency_ms.toFixed(0)}ms →{" "}
-                  <strong className="text-white">
-                    {activeScenario.adaptive_actual_latency_ms.toFixed(0)}ms
+                  Cloud {activeScenario.fixed_actual_latency_ms.toFixed(0)} ms →{" "}
+                  <strong className="font-semibold text-white">
+                    {activeScenario.adaptive_actual_latency_ms.toFixed(0)} ms
                   </strong>
                 </span>
               </div>
-              <div className="mt-0.5 font-mono text-[10px] font-semibold text-emerald-400">
-                {activeScenario.cost_savings_pct}% Compute Saved
+              <div className="mt-0.5 font-sans text-xs font-medium tabular-nums text-emerald-400">
+                {activeScenario.cost_savings_pct}% Battery Saved
               </div>
             </div>
           </div>
 
-          {/* Crisp Telemetry Reticle Readout Sidecar */}
+          {/* Scenario Details Sidecar */}
           <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#08090D] p-5 lg:col-span-5">
             <div>
               <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                  Telemetry Reticle Lock
+                <span className="font-sans text-xs font-medium text-slate-400">
+                  Selected Scenario
                 </span>
                 <span
-                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${activeTone.pillClass}`}
+                  className={`rounded-full border px-2.5 py-0.5 font-sans text-xs font-medium ${activeTone.pillClass}`}
                 >
                   {activeTone.label}
                 </span>
               </div>
 
-              <h4 className="mt-4 font-sans text-xl font-bold text-white">
+              <h4 className="mt-4 font-sans text-xl font-semibold text-white">
                 {activeScenario.scenario_name}
               </h4>
-              <p className="mt-1 font-mono text-xs text-slate-400">
+              <p className="mt-1 font-sans text-sm leading-relaxed text-slate-400">
                 {activeScenario.adaptive_pathway_name} · {activeScenario.expected_behavior}
               </p>
 
               <div className="mt-5 grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-white/[0.08] bg-[#11131A] p-3.5">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                    Fixed vs. Adaptive
+                  <div className="font-sans text-xs font-medium text-slate-400">
+                    Response Time
                   </div>
-                  <div className="mt-1.5 font-mono text-lg font-bold tabular-nums text-white">
+                  <div className="mt-1.5 font-sans text-lg font-semibold tabular-nums text-white">
                     {activeScenario.adaptive_actual_latency_ms.toFixed(0)} ms
                   </div>
-                  <div className="font-mono text-[11px] text-slate-400">
+                  <div className="font-sans text-xs tabular-nums text-slate-400">
                     vs. {activeScenario.fixed_actual_latency_ms.toFixed(0)} ms Cloud
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-white/[0.08] bg-[#11131A] p-3.5">
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                    Compute Saved
+                  <div className="font-sans text-xs font-medium text-slate-400">
+                    Battery Saved
                   </div>
-                  <div className="mt-1.5 font-mono text-lg font-bold tabular-nums text-emerald-400">
+                  <div className="mt-1.5 font-sans text-lg font-semibold tabular-nums text-emerald-400">
                     {activeScenario.cost_savings_pct}%
                   </div>
-                  <div className="font-mono text-[11px] text-slate-400">
-                    {activeScenario.model_calls_saved} model calls pruned
+                  <div className="font-sans text-xs text-slate-400">
+                    {activeScenario.model_calls_saved} heavy steps skipped
                   </div>
                 </div>
               </div>
 
-              <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#11131A] p-3.5">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                  Routing Decision Trace
+              {/* Clean Product-Style Steps Used / Skipped Card */}
+              <div className="mt-4 space-y-3 rounded-xl border border-white/[0.08] bg-[#11131A] p-4 font-sans">
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold text-slate-300">
+                    Steps Used
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeScenario.adaptive_stages_executed.map((stageId) => (
+                      <span
+                        key={`used-${stageId}`}
+                        className="rounded-lg border border-white/10 bg-[#08090D] px-2.5 py-1 text-xs font-medium text-slate-100"
+                      >
+                        {STAGE_DISPLAY_NAMES[stageId] || stageId.replace(/_/g, " ")}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-200">
-                  Executed: {activeScenario.adaptive_stages_executed.join(" → ")}
-                </p>
                 {activeScenario.adaptive_skipped_stages.length > 0 && (
-                  <p className="mt-1 font-mono text-[10px] text-emerald-400">
-                    Skipped: {activeScenario.adaptive_skipped_stages.join(", ")}
-                  </p>
+                  <div className="border-t border-white/[0.06] pt-2.5">
+                    <div className="mb-1.5 text-xs font-medium text-emerald-400">
+                      Steps Skipped
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeScenario.adaptive_skipped_stages.map((stageId) => (
+                        <span
+                          key={`skipped-${stageId}`}
+                          className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300"
+                        >
+                          {STAGE_DISPLAY_NAMES[stageId] || stageId.replace(/_/g, " ")}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
 
-            {/* Quick Coordinate Node Picker */}
+            {/* Quick Scenario Picker */}
             <div className="mt-4 border-t border-white/[0.08] pt-3">
-              <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                Select Coordinate Node
+              <div className="mb-2 font-sans text-xs font-medium text-slate-400">
+                Choose Scenario
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {scenarios.map((s, idx) => {
@@ -940,7 +972,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                         setAutoTour(false);
                         setSelectedId(s.scenario_id);
                       }}
-                      className={`rounded-lg border px-2 py-1 font-mono text-[10px] transition ${
+                      className={`rounded-lg border px-2.5 py-1 font-sans text-xs font-medium tabular-nums transition ${
                         active
                           ? "border-emerald-400/60 bg-emerald-500 text-slate-950 font-semibold"
                           : "border-white/10 bg-[#11131A] text-slate-300 hover:border-white/25"
@@ -960,25 +992,25 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
       <div className="mt-6 rounded-2xl border border-white/[0.08] bg-[#11131A] p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-3">
           <div>
-            <span className="font-mono text-[11px] uppercase tracking-wider text-emerald-400">
-              Visualization B · Wearable Endurance Simulation
+            <span className="font-sans text-xs font-medium text-emerald-400">
+              All-Day Battery Endurance
             </span>
-            <h3 className="font-sans text-lg font-bold text-white">
-              Smart-Glasses Battery Discharge Curve (8:00 AM → 10:00 PM)
+            <h3 className="font-sans text-lg font-semibold text-white">
+              Smart-Glasses Battery Over a Full Day (8:00 AM → 10:00 PM)
             </h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 font-mono text-xs text-rose-300">
-              Always-Cloud: <strong>{currentCloudPct}%</strong>
+            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 font-sans text-xs font-medium tabular-nums text-rose-300">
+              Standard Cloud: <strong className="font-semibold">{currentCloudPct}%</strong>
             </div>
-            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 font-mono text-xs text-emerald-300">
-              A11yRoute: <strong>{currentAdaptPct}%</strong>
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 font-sans text-xs font-medium tabular-nums text-emerald-300">
+              A11yRoute: <strong className="font-semibold">{currentAdaptPct}%</strong>
             </div>
             <button
               type="button"
               onClick={() => setAutoScrub((v) => !v)}
-              className={`rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition ${
+              className={`rounded-xl border px-3 py-1.5 font-sans text-xs font-medium transition ${
                 autoScrub
                   ? "border-amber-400/50 bg-amber-500 text-slate-950"
                   : "border-white/15 bg-white/5 text-white hover:bg-white/10"
@@ -1022,7 +1054,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                     textAnchor="end"
                     fill="#64748B"
                     fontSize="10"
-                    fontFamily="Geist Mono, monospace"
+                    fontFamily="'IBM Plex Sans', sans-serif"
                   >
                     {pct}%
                   </text>
@@ -1058,7 +1090,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                     textAnchor="middle"
                     fill="#64748B"
                     fontSize="10"
-                    fontFamily="Geist Mono, monospace"
+                    fontFamily="'IBM Plex Sans', sans-serif"
                   >
                     {tick.lbl}
                   </text>
@@ -1094,7 +1126,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
               fill="#FB7185"
               fontSize="10"
               fontWeight="600"
-              fontFamily="Geist Mono, monospace"
+              fontFamily="'IBM Plex Sans', sans-serif"
             >
               Cloud Depleted (3.5h)
             </text>
@@ -1131,7 +1163,7 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
           <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-white/[0.08] pt-3">
             <label
               htmlFor="battery-time-scrubber"
-              className="font-mono text-xs font-semibold text-white"
+              className="font-sans text-xs font-semibold tabular-nums text-white"
             >
               Time: <span className="text-emerald-400">{formatTimeOfDay(timeHour)}</span>
             </label>
@@ -1148,32 +1180,32 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
               }}
               className="h-2 flex-1 cursor-pointer accent-emerald-500"
             />
-            <span className="font-mono text-[11px] text-emerald-400">
+            <span className="font-sans text-xs font-medium tabular-nums text-emerald-400">
               +{avgSavingsPct}% Energy Preserved All Day
             </span>
           </div>
         </div>
       </div>
 
-      {/* Compact Scenario Ledger */}
+      {/* Scenario Breakdown */}
       <div className="mt-6 overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#11131A] p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Compact Scenario Ledger ({scenarios.length} Scenarios)
+          <div className="font-sans text-sm font-semibold text-white">
+            Scenario Breakdown ({scenarios.length} Scenarios)
           </div>
-          <span className="font-mono text-[10px] text-slate-400">
-            Click any row to lock reticle in Efficiency Matrix
+          <span className="font-sans text-xs text-slate-400">
+            Click any row to inspect in chart
           </span>
         </div>
-        <table className="w-full border-collapse text-left text-xs">
+        <table className="w-full border-collapse text-left font-sans text-xs">
           <thead>
-            <tr className="border-b border-white/[0.08] font-mono text-[11px] uppercase tracking-wider text-slate-400">
-              <th className="py-2.5 pr-4 font-normal">Scenario</th>
-              <th className="py-2.5 pr-4 font-normal">Adaptive Route</th>
-              <th className="py-2.5 pr-4 text-right font-normal">Fixed ms</th>
-              <th className="py-2.5 pr-4 text-right font-normal">Adaptive ms</th>
-              <th className="py-2.5 pr-4 text-right font-normal">Saved</th>
-              <th className="py-2.5 font-normal">Status</th>
+            <tr className="border-b border-white/[0.08] text-xs font-medium text-slate-400">
+              <th className="py-2.5 pr-4 font-medium">Scenario</th>
+              <th className="py-2.5 pr-4 font-medium">Route Used</th>
+              <th className="py-2.5 pr-4 text-right font-medium">Cloud ms</th>
+              <th className="py-2.5 pr-4 text-right font-medium">A11yRoute ms</th>
+              <th className="py-2.5 pr-4 text-right font-medium">Saved</th>
+              <th className="py-2.5 font-medium">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.06]">
@@ -1194,21 +1226,21 @@ export const BenchmarkLabPanel: React.FC<BenchmarkLabPanelProps> = ({
                   <td className="py-3 pr-4 font-medium text-white">
                     {s.scenario_name}
                   </td>
-                  <td className="py-3 pr-4 font-mono text-[11px] text-slate-300">
+                  <td className="py-3 pr-4 text-xs text-slate-300">
                     {s.adaptive_pathway_name}
                   </td>
-                  <td className="py-3 pr-4 text-right font-mono tabular-nums text-slate-400">
+                  <td className="py-3 pr-4 text-right tabular-nums text-slate-400">
                     {s.fixed_actual_latency_ms.toFixed(0)} ms
                   </td>
-                  <td className="py-3 pr-4 text-right font-mono font-semibold tabular-nums text-white">
+                  <td className="py-3 pr-4 text-right font-semibold tabular-nums text-white">
                     {s.adaptive_actual_latency_ms.toFixed(0)} ms
                   </td>
-                  <td className="py-3 pr-4 text-right font-mono font-semibold tabular-nums text-emerald-400">
+                  <td className="py-3 pr-4 text-right font-semibold tabular-nums text-emerald-400">
                     {s.cost_savings_pct}%
                   </td>
                   <td className="py-3">
                     <span
-                      className={`inline-block rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${tone.pillClass}`}
+                      className={`inline-block rounded-full border px-2.5 py-0.5 font-sans text-xs font-medium ${tone.pillClass}`}
                     >
                       {tone.label}
                     </span>

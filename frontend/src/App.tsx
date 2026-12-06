@@ -18,8 +18,8 @@ const NAV_ITEMS: Array<{ id: AppSection; label: string }> = [
   { id: "overview", label: "Overview" },
   { id: "live-camera", label: "Live Camera" },
   { id: "test-scenarios", label: "Test Scenarios" },
-  { id: "benchmarks", label: "Benchmark Proof" },
-  { id: "architecture", label: "5-Model Architecture" },
+  { id: "benchmarks", label: "Performance" },
+  { id: "architecture", label: "How It Works" },
 ];
 
 export function App() {
@@ -125,13 +125,13 @@ export function App() {
                   A11yRoute
                 </span>
                 {isSpeaking && (
-                  <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 font-mono text-[10px] font-medium text-rose-400">
+                  <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 font-sans text-xs font-medium text-rose-400">
                     Speaking
                   </span>
                 )}
               </div>
-              <p className="hidden text-xs text-slate-400 sm:block">
-                Self-Optimizing AI Inference Runtime for Assistive Wearables
+              <p className="hidden font-sans text-xs text-slate-400 sm:block">
+                Smart Vision &amp; Audio Assistance for Wearable Glasses
               </p>
             </div>
           </button>
@@ -169,9 +169,9 @@ export function App() {
           <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
             <div
               role="alert"
-              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 font-mono text-xs text-rose-300"
+              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 font-sans text-sm text-rose-300"
             >
-              [Runtime Notice] {error}
+              Connection Notice: {error}
             </div>
           </div>
         )}
@@ -246,7 +246,7 @@ export function App() {
                     onClick={() => navigateToSection("benchmarks")}
                     className="rounded-xl border border-white/10 bg-[#11131A] px-5 py-3 font-sans text-sm font-semibold text-white transition-all duration-150 hover:border-white/25 hover:bg-white/5 active:scale-[0.98]"
                   >
-                    Continue to Benchmark Proof →
+                    Continue to Performance →
                   </button>
                 </div>
               </div>
@@ -277,7 +277,7 @@ export function App() {
                     onClick={() => navigateToSection("architecture")}
                     className="rounded-xl border border-white/10 bg-[#11131A] px-5 py-3 font-sans text-sm font-semibold text-white transition-all duration-150 hover:border-white/25 hover:bg-white/5 active:scale-[0.98]"
                   >
-                    Continue to 5-Model Architecture →
+                    Continue to How It Works →
                   </button>
                 </div>
               </div>
@@ -300,7 +300,7 @@ export function App() {
                     onClick={() => navigateToSection("benchmarks")}
                     className="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 font-sans text-xs font-semibold text-slate-300 transition-all duration-150 hover:border-white/25 hover:bg-white/10 hover:text-white active:scale-[0.98]"
                   >
-                    ← Back to Benchmark Proof
+                    ← Back to Performance
                   </button>
                   <button
                     type="button"

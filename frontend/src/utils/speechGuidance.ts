@@ -105,8 +105,14 @@ export function formatHumanSpokenGuidance(result: TaskExecutionResponse): string
       (s.status === "executed" || s.status === "escalated_executed")
   );
 
-  // Scenario 01: Street Crosswalk (YOLOv8n fast local hazard detection)
+  const isOfflineFallback =
+    result.vlm_output?.provider_mode === "local_offline_fallback";
+  const isLiveWebcam = result.modality === "video_frame";
+
+  // Scenario 01: Static Street Crosswalk preset (avoid overriding live webcam or offline object detections)
   if (
+    !isOfflineFallback &&
+    !isLiveWebcam &&
     result.environment === "outdoor" &&
     !vlmExecuted &&
     detections.some((d) => d.label === "bus" || d.label === "car" || d.label === "stop sign")
@@ -138,11 +144,14 @@ export function formatHumanSpokenGuidance(result: TaskExecutionResponse): string
     return "Battery saver active: Immediate path clear of close obstacles using ultra-low-power local vision.";
   }
 
-  // Scenario 04: Emergency Exit Sign (YOLOv8n + PP-OCRv4 cascade)
+  // Scenario 04: Emergency Exit Sign (static preset or exact emergency exit match)
   if (
-    fullOcrUpper.includes("EMERGENCY") ||
-    fullOcrUpper.includes("EXIT") ||
-    (taskLower.includes("exit") && result.ocr_output)
+    !isOfflineFallback &&
+    ((fullOcrUpper.includes("EMERGENCY") && fullOcrUpper.includes("EXIT")) ||
+      (!isLiveWebcam &&
+        (fullOcrUpper.includes("EMERGENCY") ||
+          fullOcrUpper.includes("EXIT") ||
+          (taskLower.includes("exit") && result.ocr_output))))
   ) {
     return "Emergency exit sign detected ahead on the right. Safe exit path is clear.";
   }

@@ -564,13 +564,13 @@ export const SpatialHero3D: React.FC<SpatialHero3DProps> = ({ scene }) => {
 
   const fallbackView = (
     <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
-      <div className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs text-emerald-400">
+      <div className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-sans text-xs font-medium text-emerald-400">
         {scene.tag}
       </div>
       <p className="mt-3 font-sans text-base font-semibold text-white">
         {scene.title}
       </p>
-      <p className="mt-1 max-w-sm text-xs text-slate-400">{scene.guidanceCaption}</p>
+      <p className="mt-1 max-w-sm font-sans text-xs leading-relaxed text-slate-400">{scene.guidanceCaption}</p>
     </div>
   );
 
@@ -615,8 +615,8 @@ export const SpatialHero3D: React.FC<SpatialHero3DProps> = ({ scene }) => {
       )}
 
       {/* Minimal Subtle Corner Rotation Hint */}
-      <span className="pointer-events-none absolute right-3 top-3 rounded-full border border-white/10 bg-[#08090D]/70 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-slate-400 backdrop-blur-sm">
-        DRAG TO ROTATE 3D
+      <span className="pointer-events-none absolute right-3 top-3 rounded-full border border-white/10 bg-[#08090D]/70 px-3 py-1 font-sans text-xs font-medium text-slate-300 backdrop-blur-sm">
+        Drag to rotate 3D
       </span>
     </div>
   );

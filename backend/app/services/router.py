@@ -6,7 +6,7 @@ import threading
 from typing import List, Optional, Tuple
 
 import app.execution.engine as _exec_module
-from app.adapters.vision import describe_spatial_direction
+from app.adapters.vision import describe_spatial_direction, detection_priority_score
 from app.execution.engine import (
     HIGH_RISK_ESCALATION_THRESHOLD,
     OCR_CONFIDENCE_THRESHOLD,
@@ -233,20 +233,117 @@ def _salience_evaluate_escalation_rules(
     return reasons, codes
 
 
+OFFLINE_NAV_CONFIDENCE_FLOOR = 0.38
+OFFLINE_OBJECT_CONFIDENCE_FLOOR = 0.42
+_PROXIMITY_CLOSE_AREA_RATIO = 0.24
+_PROXIMITY_CLOSE_HEIGHT_RATIO = 0.62
+_PROXIMITY_NEARBY_AREA_RATIO = 0.08
+_PROXIMITY_NEARBY_HEIGHT_RATIO = 0.34
+
+
+def _estimate_proximity_phrase(bbox: List[float], img_w: int, img_h: int) -> str:
+    """Estimate coarse proximity from normalized bounding-box coverage."""
+    if len(bbox) < 4 or img_w <= 0 or img_h <= 0:
+        return ""
+    bw = max(0.0, float(bbox[2]) - float(bbox[0]))
+    bh = max(0.0, float(bbox[3]) - float(bbox[1]))
+    area_ratio = (bw * bh) / float(img_w * img_h)
+    height_ratio = bh / float(img_h)
+    if area_ratio >= _PROXIMITY_CLOSE_AREA_RATIO or height_ratio >= _PROXIMITY_CLOSE_HEIGHT_RATIO:
+        return "at close range"
+    if area_ratio >= _PROXIMITY_NEARBY_AREA_RATIO or height_ratio >= _PROXIMITY_NEARBY_HEIGHT_RATIO:
+        return "nearby"
+    return ""
+
+
+def _calibrate_offline_vision_output(
+    vision_output: Optional[VisionOutput],
+) -> Optional[VisionOutput]:
+    """Calibrate local COCO detections for reliable offline obstacle guidance.
+
+    In offline mode, Cloud VLM verification is unavailable, so high-signal local
+    COCO obstacles (>= 0.38 for navigation classes, >= 0.42 for general objects)
+    are promoted to verified_local=True and prioritized by hazard + proximity,
+    while sub-threshold background noise (< 0.38) is suppressed.
+    """
+    if vision_output is None or not vision_output.detections:
+        return vision_output
+
+    img_w = vision_output.image_width or 640
+    img_h = vision_output.image_height or 480
+
+    reliable = [
+        d
+        for d in vision_output.detections
+        if (d.label in NAVIGATION_CLASSES and d.confidence >= OFFLINE_NAV_CONFIDENCE_FLOOR)
+        or d.confidence >= OFFLINE_OBJECT_CONFIDENCE_FLOOR
+    ]
+    reliable.sort(
+        key=detection_priority_score,
+        reverse=True,
+    )
+    calibrated = [
+        d.model_copy(
+            update={
+                "verified_local": True,
+                "uncertain": False,
+                "needs_vlm_escalation": False,
+            }
+        )
+        for d in reliable
+    ]
+    return vision_output.model_copy(
+        update={
+            "detections": calibrated,
+            "object_count": len(calibrated),
+            "verified_count": len(calibrated),
+            "uncertain_count": 0,
+            "needs_vlm_escalation": False,
+        }
+    )
+
+
+def _format_offline_obstacle(d, img_w: int, img_h: int) -> str:
+    """Format an offline detection with proximity and directional bearing."""
+    bearing = describe_spatial_direction(d.bbox, img_w)
+    prox = _estimate_proximity_phrase(d.bbox, img_w, img_h)
+    if prox:
+        return f"{d.label} {prox} {bearing}"
+    return f"{d.label} {bearing}"
+
+
 def _build_offline_failover_message(
     vision_output: Optional[VisionOutput],
     ocr_output: Optional[OcrOutput],
 ) -> str:
-    """Build a calm, honest local-only spoken caveat when Cloud VLM is offline."""
+    """Build clear, natural offline-only spoken guidance from calibrated local vision & OCR."""
     parts: List[str] = []
     if vision_output is not None and vision_output.detections:
+        img_w = vision_output.image_width or 640
+        img_h = vision_output.image_height or 480
         verified = [d for d in vision_output.detections if d.verified_local]
         if verified:
-            top = verified[0]
-            bearing = describe_spatial_direction(top.bbox, vision_output.image_width)
-            parts.append(f"{top.label} {bearing}")
+            obstacle_phrases: List[str] = []
+            seen_keys: set[Tuple[str, str]] = set()
+            for det in verified:
+                bearing = describe_spatial_direction(det.bbox, img_w)
+                key = (det.label.lower(), bearing)
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                phrase = _format_offline_obstacle(det, img_w, img_h)
+                if not obstacle_phrases:
+                    phrase = phrase[0].upper() + phrase[1:]
+                obstacle_phrases.append(phrase)
+                if len(obstacle_phrases) >= 2:
+                    break
+            joined = "; ".join(obstacle_phrases)
+            if verified[0].label in NAVIGATION_CLASSES and _estimate_proximity_phrase(verified[0].bbox, img_w, img_h) == "at close range":
+                parts.append(f"Caution: {joined}")
+            else:
+                parts.append(joined)
         elif vision_output.uncertain_count > 0:
-            parts.append("unverified object nearby, confirm before handling")
+            parts.append("Possible obstacle ahead, proceed slowly")
 
     if ocr_output is not None and ocr_output.line_count > 0:
         snippets = [line.text.strip() for line in ocr_output.lines[:3] if line.text.strip()]
@@ -254,8 +351,8 @@ def _build_offline_failover_message(
             parts.append(f"text reads {' '.join(snippets)}")
 
     if parts:
-        return f"Cloud offline: local vision active — {'; '.join(parts)}."
-    return "Cloud offline: local vision active — no immediate obstacles or readable text found."
+        return f"Offline vision: {'. '.join(parts)}."
+    return "Offline vision: Path clear ahead. No obstacles detected."
 
 
 def _salience_execute_plan(
@@ -338,19 +435,30 @@ def _salience_execute_plan(
         bundle.stages.insert(-1 if bundle.stages else 0, ocr_res)
         bundle.plan.nodes.insert(-1 if bundle.plan.nodes else 0, deferred_ocr_node)
 
-    # Guarantee offline failover caveat even if Fast Local Exit skipped runtime escalation
-    if is_offline and bundle.vlm_output is None:
+    # Guarantee calibrated local obstacles + offline failover guidance when offline_mode is active
+    if is_offline:
+        bundle.vision_output = _calibrate_offline_vision_output(bundle.vision_output)
         offline_msg = _build_offline_failover_message(bundle.vision_output, bundle.ocr_output)
-        bundle.vlm_output = VlmOutput(
-            assistive_response=offline_msg,
-            reasoning_summary="Node 3: OFFLINE FALLBACK — resolved locally via YOLOWorld + PP-OCRv4.",
-            confidence=0.75,
-            primary_objects=[],
-            safety_warnings=[],
-            evidence_sources=["yolov8n_detector", "paddleocr_reader", "local_offline_fallback"],
-            provider_mode="local_offline_fallback",
-            inference_latency_ms=0.0,
+        offline_objects = (
+            [d.label for d in bundle.vision_output.detections[:3]]
+            if bundle.vision_output is not None
+            else []
         )
+        if bundle.vlm_output is None or bundle.vlm_output.provider_mode == "local_offline_fallback":
+            bundle.vlm_output = VlmOutput(
+                assistive_response=offline_msg,
+                reasoning_summary="Node 3: OFFLINE FALLBACK — calibrated local obstacle vision + PP-OCRv4.",
+                confidence=0.82 if offline_objects else 0.75,
+                primary_objects=offline_objects,
+                safety_warnings=(
+                    [f"Offline obstacle: {offline_objects[0]}"]
+                    if offline_objects
+                    else []
+                ),
+                evidence_sources=["yolov8n_detector", "paddleocr_reader", "local_offline_fallback"],
+                provider_mode="local_offline_fallback",
+                inference_latency_ms=0.0,
+            )
         if not any(s.component_id == "vlm_contextual_reasoner" for s in bundle.stages):
             bundle.stages.insert(
                 -1 if bundle.stages else 0,
@@ -358,7 +466,7 @@ def _salience_execute_plan(
                     component_id="vlm_contextual_reasoner",
                     component_name="Node 3: OFFLINE FALLBACK",
                     status="skipped_offline",
-                    detail="Node 3: OFFLINE FALLBACK — Cloud VLM skipped; local YOLOWorld + PP-OCRv4 active.",
+                    detail="Node 3: OFFLINE FALLBACK — Cloud VLM skipped; calibrated local vision + PP-OCRv4 active.",
                     measured_ms=0.0,
                     triggered_by_escalation=False,
                 ),
@@ -518,13 +626,25 @@ def _non_blocking_runtime_escalation(
                 c for c in plan.skipped_components if c != "paddleocr_reader"
             ]
 
-        offline_text = _build_offline_failover_message(vision_output, updated_ocr_output)
+        calibrated_offline_vision = _calibrate_offline_vision_output(vision_output)
+        offline_text = _build_offline_failover_message(
+            calibrated_offline_vision, updated_ocr_output
+        )
+        offline_objects = (
+            [d.label for d in calibrated_offline_vision.detections[:3]]
+            if calibrated_offline_vision is not None
+            else []
+        )
         offline_vlm = VlmOutput(
             assistive_response=offline_text,
-            reasoning_summary="Node 3: OFFLINE FALLBACK — Cloud VLM bypassed; local YOLOWorld + PP-OCRv4 active.",
-            confidence=0.72,
-            primary_objects=[],
-            safety_warnings=[],
+            reasoning_summary="Node 3: OFFLINE FALLBACK — Cloud VLM bypassed; calibrated local vision + PP-OCRv4 active.",
+            confidence=0.82 if offline_objects else 0.72,
+            primary_objects=offline_objects,
+            safety_warnings=(
+                [f"Offline obstacle: {offline_objects[0]}"]
+                if offline_objects
+                else []
+            ),
             evidence_sources=["yolov8n_detector", "paddleocr_reader", "local_offline_fallback"],
             provider_mode="local_offline_fallback",
             inference_latency_ms=0.0,

@@ -19,10 +19,10 @@ const HERO_3D_SCENES: SpatialSceneDescriptor[] = [
     key: "crosswalk",
     tag: "01 · Street Crosswalk",
     shortLabel: "01 Crosswalk",
-    title: "YOLOWorld Fast Local Hazard Detection",
+    title: "Instant On-Device Hazard Detection",
     caption:
-      "Stop sign and approaching vehicle resolved on-device in 21ms while skipping heavy Cloud VLM.",
-    hudBadge: "21ms · Cloud Skipped",
+      "Stop sign and approaching vehicle recognized locally in 21ms without waiting for the cloud.",
+    hudBadge: "21ms · Answered Locally",
     latencyLabel: "21 ms local",
     guidanceCaption:
       "Caution: Stop sign and approaching vehicle ahead. Proceed carefully.",
@@ -33,13 +33,13 @@ const HERO_3D_SCENES: SpatialSceneDescriptor[] = [
     key: "medicine",
     tag: "02 · Medicine Label",
     shortLabel: "02 Medicine",
-    title: "PP-OCRv4 + Upward VLM Escalation",
+    title: "Label Reading & Safety Verification",
     caption:
-      "Amber OCR beam scans prescription dosage text, then escalates to overhead Cloud VLM for verification.",
-    hudBadge: "OCR 74% → Escalated to Cloud VLM",
+      "Scans prescription dosage text up close and double-checks critical instructions for safety.",
+    hudBadge: "Safety Double-Check Active",
     latencyLabel: "Safety Verified",
     guidanceCaption:
-      "Label reads: Take 1 tablet twice daily after meals. Verified by Cloud VLM.",
+      "Label reads: Take 1 tablet twice daily after meals. Verified.",
     tone: "coral",
   },
   {
@@ -47,13 +47,13 @@ const HERO_3D_SCENES: SpatialSceneDescriptor[] = [
     key: "low_battery",
     tag: "03 · Low-Battery Mode",
     shortLabel: "03 Low Battery",
-    title: "Strict 250ms Budget Cap Gate",
+    title: "Power-Saving Fast Obstacle Check",
     caption:
-      "Compact power-saving scan cone prunes Cloud VLM completely when wearable battery budget is tight.",
-    hudBadge: "250ms Budget Cap · Cloud Pruned",
+      "Switches to a lightweight scan when wearable battery is low so alerts stay fast all day.",
+    hudBadge: "Battery Saver · 250ms Limit",
     latencyLabel: "< 250 ms cap",
     guidanceCaption:
-      "Obstacle ahead under Battery Saver cap. Move slowly and verify clearance.",
+      "Obstacle ahead under Battery Saver mode. Move slowly and check ahead.",
     tone: "amber",
   },
   {
@@ -61,13 +61,13 @@ const HERO_3D_SCENES: SpatialSceneDescriptor[] = [
     key: "exit_sign",
     tag: "04 · Emergency Exit Sign",
     shortLabel: "04 Exit Sign",
-    title: "Dual Local Vision + OCR Beacon",
+    title: "Doorway & Sign Reader",
     caption:
-      "Combines doorway localization with overhead illuminated exit sign reading locally with zero cloud tokens.",
-    hudBadge: "Dual Local Path · Cloud Skipped",
+      "Finds the exit door and reads the overhead sign together directly on the device.",
+    hudBadge: "Local Vision + Text",
     latencyLabel: "~90 ms local",
     guidanceCaption:
-      "Ahead: Exit door and overhead illuminated EXIT sign detected straight ahead.",
+      "Ahead: Exit door and illuminated EXIT sign straight ahead.",
     tone: "emerald",
   },
   {
@@ -75,11 +75,11 @@ const HERO_3D_SCENES: SpatialSceneDescriptor[] = [
     key: "crowded",
     tag: "05 · Crowded / Unclear Scene",
     shortLabel: "05 Crowded",
-    title: "Low-Confidence Scatter → Cloud VLM",
+    title: "Deep Scene Help in Low Visibility",
     caption:
-      "Overlapping silhouettes trigger scattered low-confidence boxes and escalate straight to overhead Cloud VLM.",
-    hudBadge: "Ambiguous Scene → Cloud VLM Escalated",
-    latencyLabel: "Cloud Verified",
+      "When crowds or rain make the view unclear, switches to full scene understanding for clear guidance.",
+    hudBadge: "Full Scene Check Active",
+    latencyLabel: "Safety Verified",
     guidanceCaption:
       "Caution: Multiple pedestrians crossing ahead in low visibility. Proceed slowly.",
     tone: "coral",
@@ -189,7 +189,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
         style={{
           transform: `translate3d(calc(-50% - ${parallax.x.toFixed(2)}px), ${(-parallax.y).toFixed(2)}px, 0)`,
         }}
-        className="pointer-events-none absolute left-1/2 top-[14%] z-0 whitespace-nowrap select-none font-sans text-[12vw] font-black uppercase leading-none tracking-tighter text-emerald-500/[0.10] transition-transform duration-200 ease-out"
+        className="pointer-events-none absolute left-1/2 top-[14%] z-0 whitespace-nowrap select-none font-sans text-[12vw] font-bold uppercase leading-none tracking-tighter text-emerald-500/[0.10] transition-transform duration-200 ease-out"
       >
         PERCEIVE
       </div>
@@ -197,17 +197,17 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
       {/* Vertical Edge Telemetry Labels (far-right margin) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute right-2 top-10 z-0 hidden select-none font-mono text-[10px] uppercase tracking-[0.25em] text-slate-600 lg:block"
+        className="pointer-events-none absolute right-2 top-10 z-0 hidden select-none font-sans text-xs font-medium tracking-wide text-slate-600 lg:block"
         style={{ writingMode: "vertical-rl" }}
       >
-        EDGE INFERENCE
+        On-device vision
       </div>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-12 right-2 z-0 hidden select-none font-mono text-[10px] uppercase tracking-[0.25em] text-slate-600 lg:block"
+        className="pointer-events-none absolute bottom-12 right-2 z-0 hidden select-none font-sans text-xs font-medium tracking-wide text-slate-600 lg:block"
         style={{ writingMode: "vertical-rl" }}
       >
-        HANDS-FREE AUDIO
+        Hands-free audio
       </div>
 
       <div className="relative z-10 grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
@@ -235,7 +235,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
 
           <p
             aria-label={HERO_SUBTITLE}
-            className="relative mt-5 text-lg leading-relaxed text-slate-300"
+            className="relative mt-5 font-sans text-lg leading-relaxed text-slate-300"
           >
             <span aria-hidden="true" className="invisible pointer-events-none select-none">
               {HERO_SUBTITLE}
@@ -268,20 +268,20 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                 onClick={() => onNavigateSection("benchmarks")}
                 className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/5 px-6 py-3.5 font-sans text-sm font-semibold text-white transition-all duration-150 hover:border-white/25 hover:bg-white/10 active:scale-[0.98]"
               >
-                View Benchmark Proof →
+                See Performance →
               </button>
             </div>
 
             {/* 3 Clean Proof Pills */}
             <div className="mt-8 flex flex-wrap items-center gap-2.5">
-              <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
-                <span className="font-semibold text-emerald-400">18x</span> Faster Local Safety
+              <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-sans text-xs text-slate-300">
+                <span className="font-semibold tabular-nums text-emerald-400">18x</span> Faster Local Safety
               </span>
-              <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
-                <span className="font-semibold text-emerald-400">48.9%</span> Battery &amp; Compute Saved
+              <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-sans text-xs text-slate-300">
+                <span className="font-semibold tabular-nums text-emerald-400">48.9%</span> Battery Saved
               </span>
-              <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
-                <span className="font-semibold text-amber-400">5-Model</span> Adaptive Graph
+              <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-sans text-xs text-slate-300">
+                <span className="font-semibold text-amber-400">Smart</span> Adaptive Routing
               </span>
             </div>
           </div>
@@ -305,14 +305,14 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
           {/* Dedicated Emerald HUD Readout Card Outside the 3D Viewport */}
           <div className="mt-3 rounded-xl border border-emerald-500/35 bg-emerald-500/[0.07] px-4 py-3.5 shadow-[0_0_25px_rgba(16,185,129,0.08)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+              <span className="font-sans text-xs font-semibold text-emerald-400">
                 {activeScene.tag} · {activeScene.title}
               </span>
-              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+              <span className="rounded bg-emerald-500/15 px-2.5 py-0.5 font-sans text-xs font-medium text-emerald-300">
                 {activeScene.latencyLabel}
               </span>
             </div>
-            <p className="mt-1.5 font-sans text-sm font-medium text-white">
+            <p className="mt-1.5 font-sans text-sm font-medium leading-relaxed text-white">
               &ldquo;{activeScene.guidanceCaption}&rdquo;
             </p>
           </div>
@@ -337,7 +337,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                     role="tab"
                     aria-selected={selected}
                     onClick={() => handleSelectScene(idx)}
-                    className={`rounded-full border px-3 py-1.5 font-mono text-[11px] font-medium transition-all duration-150 hover:border-white/25 active:scale-[0.98] ${
+                    className={`rounded-full border px-3 py-1.5 font-sans text-xs font-medium transition-all duration-150 hover:border-white/25 active:scale-[0.98] ${
                       selected
                         ? "border-emerald-400/60 bg-emerald-500 text-slate-950 font-semibold"
                         : "border-white/10 bg-[#11131A] text-slate-300 hover:text-white"
@@ -352,9 +352,9 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
             <button
               type="button"
               onClick={() => setAutoCycle((prev) => !prev)}
-              className="rounded-full border border-white/10 bg-[#11131A] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-slate-400 transition hover:text-white"
+              className="rounded-full border border-white/10 bg-[#11131A] px-3 py-1 font-sans text-xs font-medium text-slate-300 transition hover:text-white"
             >
-              {autoCycle ? "Auto: ON" : "Auto: PAUSED"}
+              {autoCycle ? "Auto: On" : "Auto: Paused"}
             </button>
           </div>
         </div>

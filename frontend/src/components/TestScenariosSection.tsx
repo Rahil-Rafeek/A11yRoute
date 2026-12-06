@@ -28,8 +28,8 @@ export const TEST_CASE_SCENARIOS: TestCaseScenarioSpec[] = [
   {
     id: "street_crosswalk",
     title: "01 · Street Crosswalk",
-    subtitle: "Instant local YOLOWorld hazard detection · skips Cloud VLM",
-    badgeText: "800ms cap",
+    subtitle: "Fast on-device obstacle check without cloud delay",
+    badgeText: "800ms limit",
     sampleUrl: "/samples/street_bus.jpg",
     sampleFilename: "street_bus.jpg",
     payload: {
@@ -47,8 +47,8 @@ export const TEST_CASE_SCENARIOS: TestCaseScenarioSpec[] = [
   {
     id: "medicine_label",
     title: "02 · Medicine Dosage Label",
-    subtitle: "PP-OCRv4 label scan + confidence gate / VLM verification",
-    badgeText: "800ms cap",
+    subtitle: "Reads prescription text and verifies safety details",
+    badgeText: "800ms limit",
     sampleUrl: "/samples/medicine_label.png",
     sampleFilename: "medicine_label.png",
     payload: {
@@ -66,8 +66,8 @@ export const TEST_CASE_SCENARIOS: TestCaseScenarioSpec[] = [
   {
     id: "low_battery",
     title: "03 · Low-Battery Mode",
-    subtitle: "Strict 250ms budget pruning · Cloud VLM blocked",
-    badgeText: "250ms cap",
+    subtitle: "Strict 250ms power cap · keeps scan on-device",
+    badgeText: "250ms limit",
     sampleUrl: "/samples/blurry_dark_frame.png",
     sampleFilename: "blurry_dark_frame.png",
     payload: {
@@ -85,8 +85,8 @@ export const TEST_CASE_SCENARIOS: TestCaseScenarioSpec[] = [
   {
     id: "exit_sign",
     title: "04 · Emergency Exit Sign",
-    subtitle: "Local YOLOWorld + PP-OCRv4 detect-then-read cascade",
-    badgeText: "800ms cap",
+    subtitle: "Finds the doorway and reads the overhead sign locally",
+    badgeText: "800ms limit",
     sampleUrl: "/samples/exit_door_scene.jpg",
     sampleFilename: "exit_door_scene.jpg",
     payload: {
@@ -104,8 +104,8 @@ export const TEST_CASE_SCENARIOS: TestCaseScenarioSpec[] = [
   {
     id: "crowded_unclear",
     title: "05 · Crowded / Unclear Scene",
-    subtitle: "Low-visibility multimodal reasoning & safety verification",
-    badgeText: "2500ms cap",
+    subtitle: "Full scene check for rain, crowds, and low visibility",
+    badgeText: "2500ms limit",
     sampleUrl: "/samples/crowded_rain_scene.jpg",
     sampleFilename: "crowded_rain_scene.jpg",
     payload: {
@@ -369,22 +369,22 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
     >
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <span className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-400">
-            Section 02 · Interactive Test Case Suite
+          <span className="font-sans text-xs font-medium text-emerald-400">
+            Interactive Scenarios
           </span>
           <h2
             id="test-scenarios-heading"
             className="mt-1 font-sans text-3xl font-bold tracking-tight text-white"
           >
-            5 Assistive Routing Scenarios
+            5 Real-World Assistive Scenarios
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-mono text-xs text-slate-300">
+          <span className="rounded-full border border-white/[0.08] bg-[#11131A] px-3.5 py-1.5 font-sans text-xs text-slate-300">
             {isRunning
               ? `Running ${selectedSpec.title}...`
               : scenarioResult
-                ? `Active Path: ${scenarioResult.plan.pathway_name}`
+                ? `Active Route: ${scenarioResult.plan.pathway_name}`
                 : `Ready: ${selectedSpec.title}`}
           </span>
           <button
@@ -405,10 +405,10 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
         {/* Left Panel: All 5 Always-Clickable Interactive Scenario Cards */}
         <div className="spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 lg:col-span-4">
           <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3">
-            <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
-              1. Select Test Scenario (5)
+            <h3 className="font-sans text-sm font-semibold text-white">
+              Select a Scenario
             </h3>
-            <span className="font-mono text-[11px] text-emerald-400">
+            <span className="font-sans text-xs font-medium text-emerald-400">
               Instant Run
             </span>
           </div>
@@ -428,30 +428,30 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
                   }`}
                 >
                   <div className="min-w-0 flex-1 break-words">
-                    <div className="font-sans text-xs font-semibold text-white">
+                    <div className="font-sans text-sm font-semibold text-white">
                       {scn.title}
                     </div>
-                    <div className="mt-0.5 text-[11px] leading-snug text-slate-400">
+                    <div className="mt-0.5 font-sans text-xs leading-relaxed text-slate-400">
                       {scn.subtitle}
                     </div>
-                    <div className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-[10px]">
-                      <span className="rounded bg-white/5 px-1.5 py-0.5 text-slate-300">
+                    <div className="mt-1.5 flex flex-wrap gap-1.5 font-sans text-[11px] font-medium">
+                      <span className="rounded bg-white/5 px-2 py-0.5 text-slate-300">
                         {scn.badgeText}
                       </span>
                       {scn.payload.safety_critical && (
-                        <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-300">
-                          safety_critical
+                        <span className="rounded bg-rose-500/15 px-2 py-0.5 text-rose-300">
+                          Safety Priority
                         </span>
                       )}
                       {scn.payload.image_metadata?.low_light && (
-                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
-                          low_light
+                        <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                          Low Light
                         </span>
                       )}
                     </div>
                   </div>
                   <span
-                    className={`shrink-0 rounded-lg px-2.5 py-1 font-mono text-[10px] font-semibold ${
+                    className={`shrink-0 rounded-lg px-2.5 py-1 font-sans text-xs font-medium ${
                       selected
                         ? "bg-emerald-500 text-slate-950"
                         : "bg-white/5 text-slate-300"
@@ -464,27 +464,27 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
             })}
           </div>
 
-          {/* Active Scenario Metadata Summary */}
+          {/* Active Scenario Goal */}
           <div className="mt-4 min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-3.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-              Active Prompt &amp; Parameters
+            <div className="font-sans text-xs font-medium text-slate-400">
+              Scenario Goal
             </div>
-            <p className="mt-1.5 font-sans text-xs text-white">
+            <p className="mt-1.5 font-sans text-sm leading-relaxed text-white">
               &ldquo;{selectedSpec.payload.task_description}&rdquo;
             </p>
-            <div className="mt-2 flex flex-wrap gap-2 font-mono text-[10px] text-slate-400">
-              <span>env: {selectedSpec.payload.environment}</span>
+            <div className="mt-2 flex flex-wrap gap-2 font-sans text-xs text-slate-400">
+              <span className="capitalize">{selectedSpec.payload.environment.replace(/_/g, " ")}</span>
               <span>·</span>
-              <span>budget: {selectedSpec.payload.max_latency_ms}ms</span>
+              <span className="tabular-nums">{selectedSpec.payload.max_latency_ms} ms limit</span>
             </div>
           </div>
 
           {backendError && (
             <div
               role="alert"
-              className="mt-3 flex flex-wrap items-center justify-between gap-2 break-words rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 font-mono text-xs text-rose-300"
+              className="mt-3 flex flex-wrap items-center justify-between gap-2 break-words rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 font-sans text-xs text-rose-300"
             >
-              <span>Backend error: {backendError}</span>
+              <span>Connection issue: {backendError}</span>
               <button
                 type="button"
                 onClick={() => void runScenario(selectedSpec)}
@@ -503,10 +503,10 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
             {/* Preview Image + Bounding Boxes + 3D Vision Cone */}
             <div className="spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 md:col-span-6">
               <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
-                <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
-                  2. Scenario Frame &amp; 3D Cone
+                <h3 className="font-sans text-sm font-semibold text-white">
+                  Scene Preview &amp; View Cone
                 </h3>
-                <span className="font-mono text-[11px] text-emerald-400">
+                <span className="font-sans text-xs tabular-nums text-emerald-400">
                   {scenarioResult?.image_width && scenarioResult?.image_height
                     ? `${scenarioResult.image_width}×${scenarioResult.image_height}`
                     : "Sample Frame"}
@@ -516,7 +516,7 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
               {backendError && (
                 <div
                   role="alert"
-                  className="mb-3 flex flex-wrap items-center justify-between gap-2 break-words rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 font-mono text-xs text-rose-300"
+                  className="mb-3 flex flex-wrap items-center justify-between gap-2 break-words rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 font-sans text-xs text-rose-300"
                 >
                   <span>{backendError}</span>
                   <button
@@ -585,7 +585,7 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
                                   fill="#FFFFFF"
                                   fontSize={fontSize}
                                   fontWeight="600"
-                                  fontFamily="Geist Mono, monospace"
+                                  fontFamily="'IBM Plex Sans', sans-serif"
                                 >
                                   {labelText}
                                 </text>
@@ -614,13 +614,13 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center font-mono text-xs text-slate-400">
+                  <div className="flex h-full w-full items-center justify-center font-sans text-xs text-slate-400">
                     Preparing scenario frame...
                   </div>
                 )}
               </div>
 
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-sans text-xs">
                 <div className="flex items-center gap-3">
                   <span className="inline-flex items-center gap-1.5 text-rose-400">
                     <span className="inline-block h-2 w-2 rounded-full bg-rose-500" />
@@ -628,11 +628,11 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-amber-400">
                     <span className="inline-block h-2 w-2 rounded-full bg-amber-500" />
-                    OCR Text
+                    Text
                   </span>
                 </div>
                 {hasAnyBoxes && (
-                  <div className="flex items-center gap-1.5 uppercase text-slate-400">
+                  <div className="flex items-center gap-1.5 capitalize text-slate-400">
                     {(["all", "yolo", "ocr", "off"] as OverlayMode[]).map((mode) => (
                       <button
                         key={mode}
@@ -657,10 +657,10 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
             {/* Active Execution Nodes Card */}
             <div className="spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-5 md:col-span-6">
               <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
-                <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
-                  3. Adaptive Decision Flow
+                <h3 className="font-sans text-sm font-semibold text-white">
+                  Smart Decision Flow
                 </h3>
-                <span className="font-mono text-[11px] text-amber-400">Graph</span>
+                <span className="font-sans text-xs font-medium text-amber-400">Route</span>
               </div>
               <RoutingLedgerPanel result={scenarioResult} isSubmitting={isRunning} />
             </div>
@@ -669,11 +669,11 @@ export const TestScenariosSection: React.FC<TestScenariosSectionProps> = ({
           {/* Bottom Full-Width Spoken Guidance & Savings Card */}
           <div className="spatial-card-3d flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11131A] p-5">
             <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5">
-              <h3 className="font-sans text-sm font-semibold uppercase tracking-wider text-white">
-                4. Spoken Audio Guidance &amp; Savings
+              <h3 className="font-sans text-sm font-semibold text-white">
+                Spoken Audio Guidance &amp; Savings
               </h3>
-              <span className="font-mono text-[11px] text-emerald-400">
-                Wearable
+              <span className="font-sans text-xs font-medium text-emerald-400">
+                Audio
               </span>
             </div>
             <AudioSavingsPanel

@@ -86,15 +86,15 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
       >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <span
-            className={`font-mono text-[11px] font-semibold uppercase tracking-wider ${
+            className={`font-sans text-xs font-semibold ${
               hasHazardAlert ? "text-rose-400" : "text-emerald-400"
             }`}
           >
-            {hasHazardAlert ? "Hazard / Safety Notice" : "Spoken Audio Guidance"}
+            {hasHazardAlert ? "Hazard & Safety Notice" : "Spoken Audio Guidance"}
           </span>
 
           <div className="flex items-center gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[11px] text-slate-300">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 font-sans text-xs font-medium text-slate-300">
               <input
                 type="checkbox"
                 checked={autoSpeak}
@@ -110,7 +110,7 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
               onClick={onToggleSpeak}
               disabled={!speechSupported || !humanGuidance}
               aria-label={isSpeaking ? "Stop audio guidance" : "Listen to audio guidance"}
-              className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500 px-3.5 py-2 font-sans text-xs font-semibold text-slate-950 transition-all duration-150 hover:border-white/25 hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500 px-3.5 py-2 font-sans text-xs font-medium text-slate-950 transition-all duration-150 hover:border-white/25 hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {isSpeaking ? (
                 <>
@@ -135,7 +135,7 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
         </div>
 
         <p
-          className={`break-words font-sans text-lg font-medium leading-relaxed text-white sm:text-xl ${
+          className={`font-sans break-words text-lg font-medium leading-relaxed text-white sm:text-xl ${
             isSubmitting ? "animate-pulse-line" : ""
           }`}
         >
@@ -146,54 +146,54 @@ export const AudioSavingsPanel: React.FC<AudioSavingsPanelProps> = ({
       {/* Two Clean Metric Boxes */}
       <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-4">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+          <div className="font-sans text-xs font-medium text-slate-400">
             Response Speed
           </div>
-          <div className="mt-2 font-mono text-3xl font-bold tabular-nums text-white">
+          <div className="mt-2 font-sans text-3xl font-semibold tabular-nums text-white">
             {responseMs !== null ? `${Math.round(responseMs)} ms` : "—"}
           </div>
-          <p className="mt-1.5 text-xs text-slate-400">
+          <p className="mt-1.5 font-sans text-xs text-slate-400">
             {speedupRatio !== null ? (
               <>
                 vs. {Math.round(fixedBaselineMs).toLocaleString()} ms Cloud{" "}
-                <span className="font-semibold text-emerald-400">
+                <span className="font-medium text-emerald-400">
                   ({speedupRatio}x faster)
                 </span>
               </>
             ) : (
-              "vs. 1,850 ms Always-Cloud baseline"
+              "vs. 1,850 ms standard cloud"
             )}
           </p>
         </div>
 
         <div className="min-w-0 break-words rounded-xl border border-white/[0.08] bg-[#08090D] p-4">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
-            Battery / Cost Saved
+          <div className="font-sans text-xs font-medium text-slate-400">
+            Battery Saved
           </div>
-          <div className="mt-2 font-mono text-3xl font-bold tabular-nums text-white">
+          <div className="mt-2 font-sans text-3xl font-semibold tabular-nums text-white">
             {costSavedPct !== null ? `${costSavedPct}%` : "—"}
           </div>
-          <p className="mt-1.5 text-xs text-slate-400">
+          <p className="mt-1.5 font-sans text-xs text-slate-400">
             {costSavedPct !== null ? (
-              <span className="font-semibold text-emerald-400">
-                Saved vs. Always-Cloud
+              <span className="font-medium text-emerald-400">
+                Saved vs. Standard Cloud
               </span>
             ) : (
-              "Compute avoided per frame"
+              "Energy saved per frame"
             )}
           </p>
         </div>
       </div>
 
       {/* Compact Hourly Comparison Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3 font-mono text-[11px] text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3 font-sans text-xs text-slate-400">
         <span>
-          Always-Cloud: <strong className="text-white">${ALWAYS_CLOUD_HOURLY_USD.toFixed(2)}/hr</strong>
+          Standard Cloud: <strong className="font-semibold text-white">${ALWAYS_CLOUD_HOURLY_USD.toFixed(2)}/hr</strong>
         </span>
         <span>
-          A11yRoute: <strong className="text-emerald-400">${adaptiveHourlyUsd}/hr</strong>
+          A11yRoute: <strong className="font-semibold text-emerald-400">${adaptiveHourlyUsd}/hr</strong>
         </span>
-        <span>ONNX Edge · 42.8 MB</span>
+        <span>Local Edge Active</span>
       </div>
     </div>
   );

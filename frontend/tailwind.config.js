@@ -4,8 +4,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["'Geist'", "-apple-system", "sans-serif"],
-        mono: ["'Geist Mono'", "monospace"],
+        sans: ["'IBM Plex Sans'", "system-ui", "-apple-system", "sans-serif"],
+        a11y: ["'IBM Plex Sans'", "system-ui", "-apple-system", "sans-serif"],
       },
     },
   },

@@ -266,18 +266,31 @@ def _native_call_gemini(
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{model_name}:generateContent?key={api_key.strip()}"
         )
+        generation_config: Dict[str, Any] = {
+            "maxOutputTokens": 256,
+            "temperature": 0.2,
+            "responseMimeType": "application/json",
+        }
+        if "2.5" in model_name:
+            generation_config["thinkingConfig"] = {"thinkingBudget": 0}
         resp = client.post(
             url,
             headers=headers,
             json={
                 "contents": [{"parts": parts}],
-                "generationConfig": {
-                    "maxOutputTokens": 512,
-                    "temperature": 0.2,
-                    "responseMimeType": "application/json",
-                },
+                "generationConfig": generation_config,
             },
         )
+        if resp.status_code == 400 and "thinkingConfig" in generation_config:
+            generation_config.pop("thinkingConfig", None)
+            resp = client.post(
+                url,
+                headers=headers,
+                json={
+                    "contents": [{"parts": parts}],
+                    "generationConfig": generation_config,
+                },
+            )
         if resp.status_code == 200:
             data = resp.json()
             active_model = model_name
