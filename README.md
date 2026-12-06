@@ -20,12 +20,6 @@ Assistive-technology wearables (such as smart glasses for blind, low-vision, and
 
 ---
 
-## Interface & Visual Preview
-
-![A11yRoute Dashboard Preview](docs/preview.png)
-
----
-
 ## 2. System Architecture
 
 ```mermaid
