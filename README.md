@@ -20,6 +20,12 @@ Assistive-technology wearables (such as smart glasses for blind, low-vision, and
 
 ---
 
+## Interface & Visual Preview
+
+![A11yRoute Dashboard Preview](docs/preview.png)
+
+---
+
 ## 2. System Architecture
 
 ```mermaid
@@ -174,3 +180,9 @@ cd frontend && npm run build
 - **Zero Fabricated Metrics:** All detections, OCR text lines, confidence scores, latencies, and benchmark savings reported by A11yRoute come from real local code execution (`perf_counter()` timings, actual YOLOv8n/RapidOCR inference, and deterministic SQLite persistence). When no image is supplied or budget blocks escalation, the system explicitly reports `missing_input` or `blocked_by_budget`.
 - **Independent Prototype:** A11yRoute is an independent software orchestration prototype inspired by assistive-wearable workloads; it does **not** claim official hardware or SDK integration with SpectoV / DefXV devices.
 - **AI-Assisted Development:** Software architecture, implementation, and test scaffolding were developed with AI-assisted engineering (Google Antigravity), with all code, tests, builds, and live endpoint benchmarks verified directly in the local workspace.
+
+---
+
+## 7. License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
