@@ -8,8 +8,7 @@
 
 **Submission links**
 
-- Demo video: `<ADD LINK>`
-- Live demo (optional): `<ADD LINK>`
+- Demo video: `https://youtu.be/SrtMph030D0`
 - Source: https://github.com/Rahil-Rafeek/A11yRoute
 
 ---
