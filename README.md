@@ -4,11 +4,11 @@
 
 **Event:** SpectoV National Hackathon (SNH'26)
 **Problem Statement:** `SNH-AI-02` — *NeuroRoute: Self-Optimizing AI Inference Architecture*
-**Status:** Complete 5-day prototype (real YOLOv8n + PP-OCR ONNX + closed-loop VLM escalation + Benchmark Lab, backend pytest suite)
+**Status:** Complete prototype (real YOLOv8n + PP-OCR ONNX + closed-loop VLM escalation + Benchmark Lab, backend pytest suite)
 
 **Submission links**
 
-- Demo video: `https://youtu.be/SrtMph030D0`
+- Demo video: https://youtu.be/SrtMph030D0
 - Source: https://github.com/Rahil-Rafeek/A11yRoute
 
 ---
