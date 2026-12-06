@@ -48,6 +48,21 @@ flowchart TD
 
     V --> OUT["Assistive Wearable Output + Read Aloud + Baseline Comparison"]
     OUT --> DB[("SQLite Telemetry (a11yroute.db)")]
+
+    classDef orchestration fill:#1d4ed8,stroke:#93c5fd,stroke-width:2px,color:#ffffff
+    classDef perception fill:#0f766e,stroke:#5eead4,stroke-width:2px,color:#ffffff
+    classDef decision fill:#b45309,stroke:#fcd34d,stroke-width:2px,color:#ffffff
+    classDef escalation fill:#be123c,stroke:#fda4af,stroke-width:2px,color:#ffffff
+    classDef verified fill:#047857,stroke:#6ee7b7,stroke-width:2px,color:#ffffff
+
+    class U,P,R,B,PL,EX orchestration
+    class T,Y,O perception
+    class GATE,BUD decision
+    class VLM,BLK escalation
+    class V,OUT,DB verified
+
+    style Perception fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#ffffff
+    linkStyle default stroke:#58a6ff,stroke-width:2px
 ```
 
 ---
