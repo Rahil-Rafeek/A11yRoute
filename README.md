@@ -30,7 +30,7 @@ flowchart TD
     B --> PL["Adaptive Graph Planner (planner.py)"]
     PL --> EX["Multi-Stage Execution Engine (engine.py)"]
 
-    subgraph Perception ["Stage 1-2: Lightweight Local Perception"]
+    subgraph Perception["Stage 1-2: Lightweight Local Perception"]
         T["fast_heuristic_triage (~5 ms, 0.1 u)"] --> Y["yolov8n_detector (Ultralytics YOLOv8n)"]
         T --> O["paddleocr_reader (RapidOCR PP-OCR ONNX)"]
     end
